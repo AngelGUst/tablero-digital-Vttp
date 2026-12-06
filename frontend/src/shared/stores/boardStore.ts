@@ -44,16 +44,18 @@ export const useBoard = create<BoardState>((set) => ({
     set((s) => ({ tokens: s.tokens.map((t) => (t.id === id ? { ...t, x, y } : t)) })),
   addStressTokens: (n) =>
     set((s) => {
-      const extra: TokenModel[] = Array.from({ length: n }, (_, i) => {
-        const k = nextStress++;
-        return {
-          id: `s${k}`,
-          name: `T${k}`,
-          x: GRID * (1 + (i % 10) * 2),
-          y: GRID * (10 + Math.floor(i / 10) * 2),
-          color: COLORS[k % COLORS.length],
-        };
-      });
+      // Recorre la rejilla y usa solo casillas libres, para que nunca se amontonen.
+      const cols = Math.floor(MAP_W / GRID);
+      const rows = Math.floor(MAP_H / GRID);
+      const taken = new Set(s.tokens.map((t) => `${Math.round(t.x / GRID)},${Math.round(t.y / GRID)}`));
+      const extra: TokenModel[] = [];
+      for (let row = 0; row < rows && extra.length < n; row++) {
+        for (let col = 0; col < cols && extra.length < n; col++) {
+          if (taken.has(`${col},${row}`)) continue;
+          const k = nextStress++;
+          extra.push({ id: `s${k}`, name: `T${k}`, x: col * GRID, y: row * GRID, color: COLORS[k % COLORS.length] });
+        }
+      }
       return { tokens: [...s.tokens, ...extra] };
     }),
   reset: () => set({ tokens: initialTokens(), rolls: [] }),
