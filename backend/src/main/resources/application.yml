@@ -1,0 +1,30 @@
+spring:
+  application:
+    name: vtt
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:${DB_PORT:5433}/vtt}
+    username: ${SPRING_DATASOURCE_USERNAME:vtt}
+    password: ${SPRING_DATASOURCE_PASSWORD:${DB_PASSWORD:}}
+  flyway:
+    schemas: vtt
+    default-schema: vtt
+    create-schemas: true
+    validate-on-migrate: true
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: vtt
+        jdbc.time_zone: UTC
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true

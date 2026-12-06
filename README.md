@@ -27,12 +27,22 @@ infra/              Scripts de despliegue y backup
 
 ## Desarrollo
 
+Requisitos: JDK 25 (LTS), Docker, Node 24 y pnpm 11.
+
 ```bash
-cp .env.example .env     # rellena DB_PASSWORD, MINIO_IMAGE (tag exacta), MINIO_USER, MINIO_PASSWORD
-docker compose up -d     # Postgres 17 + MinIO en 127.0.0.1
+cp .env.example .env            # rellena DB_PASSWORD y claves; .env no se sube a git
+docker compose up -d postgres   # Postgres 17 en 127.0.0.1:5433 (5433 evita chocar con un Postgres local)
+
+# Backend (carga las variables de .env en el shell)
+cd backend
+set -a && . ../.env && set +a
+./gradlew bootRun               # http://localhost:8080/actuator/health
+
+# Frontend (prototipo del tablero)
+pnpm --filter @vtt/frontend dev # http://localhost:5173
 ```
 
-Backend y frontend aún no están creados (ver Roadmap, PLAN-V2.md §12). Orden previsto: Fase 0 (prototipo Konva) → Fase 1 (base + auth).
+MinIO está en el perfil `storage` (`docker compose --profile storage up -d`) y requiere una `MINIO_IMAGE` válida; ver nota en PLAN-V2 §3.2.
 
 ## Convenciones
 
