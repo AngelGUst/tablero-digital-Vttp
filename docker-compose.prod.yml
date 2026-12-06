@@ -1,0 +1,67 @@
+# Producción (PLAN-V2 §10.2). Postgres y MinIO sin puertos publicados.
+services:
+  postgres:
+    image: postgres:17.5-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: vtt
+      POSTGRES_USER: vtt
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    volumes: [pg_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vtt -d vtt"]
+      interval: 10s
+      retries: 10
+
+  minio:
+    image: ${MINIO_IMAGE:?}
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_USER:?}
+      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD:?}
+      MINIO_SERVER_URL: https://${FILES_DOMAIN:?}
+    volumes: [minio_data:/data]
+
+  backend:
+    image: ghcr.io/tuorg/vtt-backend:${TAG:?}
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/vtt
+      SPRING_DATASOURCE_USERNAME: vtt
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?}
+      MINIO_URL: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_USER:?}
+      MINIO_SECRET_KEY: ${MINIO_PASSWORD:?}
+      MINIO_BUCKET: vtt-assets
+      JWT_SECRET: ${JWT_SECRET:?}
+      REGISTRATION_MODE: ${REGISTRATION_MODE:-open}
+      PUBLIC_FILES_BASE_URL: https://${FILES_DOMAIN:?}
+    depends_on:
+      postgres: { condition: service_healthy }
+      minio: { condition: service_started }
+    mem_limit: 1536m
+
+  frontend:
+    image: ghcr.io/tuorg/vtt-frontend:${TAG:?}
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?}
+      FILES_DOMAIN: ${FILES_DOMAIN:?}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [backend, frontend]
+
+volumes:
+  pg_data:
+  minio_data:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,7 @@
+{
+  "name": "@vtt/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Tipos WS, schemas Zod y JSON Schema canónicos (fuente de verdad del protocolo; ver docs/contracts.md)",
+  "type": "module"
+}
