@@ -43,6 +43,22 @@ export interface Roll {
   createdAt: string;
 }
 
+export interface InitiativeEntry {
+  id: string;
+  actorId: string | null;
+  tokenId: string | null;
+  name: string;
+  value: number;
+  orderIndex: number;
+}
+
+export interface Initiative {
+  round: number | null;
+  turnId: string | null;
+  turnHidden: boolean;
+  entries: InitiativeEntry[];
+}
+
 export interface ServerEvent {
   type: string;
   eventId: string;
@@ -67,6 +83,7 @@ export interface Snapshot {
   scenes: SceneDto[];
   scene: SceneDto | null;
   members: Member[];
+  initiative: Initiative | null;
   tokens: LiveToken[];
 }
 
@@ -79,6 +96,7 @@ interface LiveState {
   scenes: SceneDto[];
   members: Member[];
   selectedId: string | null;
+  initiative: Initiative | null;
   rolls: Roll[];
   lastError: { code: string; message: string } | null;
   tokens: Record<string, LiveToken>;
@@ -114,6 +132,7 @@ export const useLive = create<LiveState>((set, get) => ({
   scenes: [],
   members: [],
   selectedId: null,
+  initiative: null,
   rolls: [],
   lastError: null,
   tokens: {},
@@ -134,7 +153,7 @@ export const useLive = create<LiveState>((set, get) => ({
   setError: (lastError) => set({ lastError }),
   setConn: (conn, attempts) => set((s) => ({ conn, attempts: attempts ?? s.attempts })),
   init: (selfId, role) =>
-    set({ selfId, role, conn: 'IDLE', tokens: {}, sceneId: null, scene: null, scenes: [], members: [], selectedId: null, rolls: [], lastError: null, maxSeq: 0, bootId: null, attempts: 0, remoteLatency: [], echoLatency: [] }),
+    set({ selfId, role, conn: 'IDLE', tokens: {}, sceneId: null, scene: null, scenes: [], members: [], selectedId: null, initiative: null, rolls: [], lastError: null, maxSeq: 0, bootId: null, attempts: 0, remoteLatency: [], echoLatency: [] }),
   loadSnapshot: (snap) =>
     set((s) => {
       // Si el servidor se reinició, su contador de seq empezó de cero.
@@ -146,6 +165,7 @@ export const useLive = create<LiveState>((set, get) => ({
         scene: snap.scene,
         scenes: snap.scenes,
         members: snap.members,
+        initiative: snap.initiative,
         role: snap.game.role,
         tokens: Object.fromEntries(snap.tokens.map((t) => [t.id, t])),
       };
@@ -180,6 +200,27 @@ export const useLive = create<LiveState>((set, get) => ({
           if (get().role === 'master' && ev._ch && (ev._ch === 'public') !== cur.visible) return { maxSeq: s.maxSeq };
           const { [ev.tokenId]: _gone, ...rest } = s.tokens;
           return { maxSeq: s.maxSeq, tokens: rest, selectedId: s.selectedId === ev.tokenId ? null : s.selectedId };
+        }
+        case 'INITIATIVE_UPDATED': {
+          // Variante dual (§5.1.2): el máster aplica solo la dm; los demás, la pública.
+          if ((ev.audience === 'dm') !== (get().role === 'master')) return { maxSeq: s.maxSeq };
+          return {
+            maxSeq: s.maxSeq,
+            initiative: {
+              round: (ev.round as number | null) ?? null,
+              turnId: (ev.turnId as string | null) ?? null,
+              turnHidden: Boolean(ev.turnHidden),
+              entries: (ev.entries as InitiativeEntry[]) ?? [],
+            },
+          };
+        }
+        case 'INITIATIVE_TURN_CHANGED': {
+          if ((ev.audience === 'dm') !== (get().role === 'master')) return { maxSeq: s.maxSeq };
+          const cur = s.initiative ?? { round: null, turnId: null, turnHidden: false, entries: [] };
+          return {
+            maxSeq: s.maxSeq,
+            initiative: { ...cur, round: (ev.round as number | null) ?? null, turnId: (ev.turnId as string | null) ?? null, turnHidden: Boolean(ev.turnHidden) },
+          };
         }
         case 'DICE_ROLLED': {
           const roll = ev.roll as Roll | undefined;

@@ -4,6 +4,7 @@ import { useLive } from '../../shared/stores/liveStore';
 import { LiveBoard } from './LiveBoard';
 import { LiveHud } from './LiveHud';
 import { DicePanel } from './DicePanel';
+import { InitiativePanel } from './InitiativePanel';
 import { ScenePanel } from './ScenePanel';
 import { TokenPanel } from './TokenPanel';
 
@@ -23,6 +24,7 @@ export function LiveGame({ gameId, selfId }: { gameId: string; selfId: string })
       <ScenePanel gameId={gameId} />
       <TokenPanel />
       <DicePanel client={client} />
+      <InitiativePanel gameId={gameId} />
     </>
   );
 }
