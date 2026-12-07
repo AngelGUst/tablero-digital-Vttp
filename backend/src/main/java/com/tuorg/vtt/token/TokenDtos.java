@@ -24,6 +24,15 @@ public final class TokenDtos {
             Boolean visible,
             UUID ownerId) {}
 
+    /** Campos opcionales: solo cambia lo que venga informado. {@code clearOwner} quita el dueño. */
+    public record UpdateTokenRequest(
+            @Size(min = 1, max = 200) String name,
+            @Pattern(regexp = "#[0-9a-fA-F]{6}") String color,
+            Boolean visible,
+            Boolean locked,
+            UUID ownerId,
+            Boolean clearOwner) {}
+
     /** Petición de movimiento por WebSocket (contracts.md §6.1). */
     public record MoveRequest(Integer protocolVersion, String requestId, String type, UUID gameId, UUID sceneId,
                               UUID tokenId, Double x, Double y, Double rotation) {}

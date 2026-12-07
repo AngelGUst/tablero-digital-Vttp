@@ -2,7 +2,9 @@ package com.tuorg.vtt.ws;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import java.lang.reflect.Type;
@@ -253,6 +255,69 @@ class RealtimeTests {
 
         assertThat(rest(get("/api/v1/games/" + f.gameId() + "/state"), f.player(), null).get("tokens")).isEmpty();
         assertThat(rest(get("/api/v1/games/" + f.gameId() + "/state"), f.master(), null).get("tokens")).hasSize(1);
+        master.disconnect();
+        player.disconnect();
+    }
+
+    private int raw(MockHttpServletRequestBuilder req, User u, String body) throws Exception {
+        req.header("Authorization", "Bearer " + u.token());
+        if (body != null) req.contentType(MediaType.APPLICATION_JSON).content(body);
+        return mvc.perform(req).andReturn().getResponse().getStatus();
+    }
+
+    @Test
+    void assigningOwnerLetsThePlayerMoveAndLockBlocksThem() throws Exception {
+        Fixture f = game();
+        String tokenId = token(f, "Aria", true, null);
+        BlockingQueue<Object> errs = new LinkedBlockingQueue<>();
+        StompSession player = connect(f.player().token(), "1", errs);
+        BlockingQueue<Map<String, Object>> pub = subscribe(player, "/topic/games/" + f.gameId() + "/tokens");
+        BlockingQueue<Map<String, Object>> errors = subscribe(player, "/user/queue/errors");
+        pause();
+
+        move(player, f, tokenId, 5, 5, false);
+        assertThat(next(errors).get("code")).isEqualTo("NOT_OWNER");
+
+        assertThat(raw(patch("/api/v1/tokens/" + tokenId), f.player(), "{\"name\":\"x\"}")).isEqualTo(403);
+        rest(patch("/api/v1/tokens/" + tokenId), f.master(), "{\"ownerId\":\"%s\"}".formatted(f.player().id()));
+        assertThat(next(pub).get("type")).isEqualTo("TOKEN_UPDATED");
+
+        move(player, f, tokenId, 70, 70, false);
+        assertThat(next(pub).get("type")).isEqualTo("TOKEN_MOVED");
+
+        rest(patch("/api/v1/tokens/" + tokenId), f.master(), "{\"locked\":true}");
+        assertThat(next(pub).get("type")).isEqualTo("TOKEN_UPDATED");
+        move(player, f, tokenId, 140, 140, false);
+        assertThat(next(errors).get("code")).isEqualTo("TOKEN_LOCKED");
+
+        // Quitar el dueño: ya no es suyo. Un dueño que no es miembro se rechaza.
+        rest(patch("/api/v1/tokens/" + tokenId), f.master(), "{\"locked\":false,\"clearOwner\":true}");
+        assertThat(raw(patch("/api/v1/tokens/" + tokenId), f.master(), "{\"ownerId\":\"%s\"}".formatted(UUID.randomUUID()))).isEqualTo(400);
+        player.disconnect();
+    }
+
+    @Test
+    void visibilityTransitionsFollowTheContract() throws Exception {
+        Fixture f = game();
+        String tokenId = token(f, "Trampa", true, null);
+        BlockingQueue<Object> errs = new LinkedBlockingQueue<>();
+        StompSession master = connect(f.master().token(), "1", errs), player = connect(f.player().token(), "1", errs);
+        BlockingQueue<Map<String, Object>> pub = subscribe(player, "/topic/games/" + f.gameId() + "/tokens");
+        BlockingQueue<Map<String, Object>> dm = subscribe(master, "/topic/games/" + f.gameId() + "/dm");
+        pause();
+
+        rest(patch("/api/v1/tokens/" + tokenId), f.master(), "{\"visible\":false}"); // visible -> oculto
+        assertThat(next(pub).get("type")).isEqualTo("TOKEN_DELETED");
+        assertThat(next(dm).get("type")).isEqualTo("TOKEN_CREATED");
+
+        rest(patch("/api/v1/tokens/" + tokenId), f.master(), "{\"visible\":true}");  // oculto -> visible
+        assertThat(next(pub).get("type")).isEqualTo("TOKEN_CREATED");
+        assertThat(next(dm).get("type")).isEqualTo("TOKEN_DELETED");
+
+        assertThat(raw(delete("/api/v1/tokens/" + tokenId), f.player(), null)).isEqualTo(403);
+        assertThat(raw(delete("/api/v1/tokens/" + tokenId), f.master(), null)).isEqualTo(204);
+        assertThat(next(pub).get("type")).isEqualTo("TOKEN_DELETED");
+        assertThat(rest(get("/api/v1/games/" + f.gameId() + "/state"), f.master(), null).get("tokens")).isEmpty();
         master.disconnect();
         player.disconnect();
     }

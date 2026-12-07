@@ -82,6 +82,81 @@ public class TokenService {
         return t;
     }
 
+    // ---------- REST: editar y borrar ----------
+
+    @Transactional
+    public TokenDto update(UUID tokenId, UUID userId, TokenDtos.UpdateTokenRequest req) {
+        UUID gameId = gameOfToken(tokenId, userId);
+        return events.withLock(gameId, () -> {
+            flush(gameId); // la posición del evento debe ser la última
+            TokenDto before = read(tokenId);
+            if (req.ownerId() != null) {
+                String r;
+                try { r = games.roleOf(gameId, req.ownerId()); }
+                catch (ApiException ex) { throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "El dueño no es miembro de la partida."); }
+                if ("spectator".equals(r)) throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Un espectador no puede ser dueño de un token.");
+            }
+            if (req.name() != null) col(tokenId, "name", req.name().trim());
+            if (req.color() != null) col(tokenId, "color", req.color());
+            if (req.visible() != null) col(tokenId, "visible", req.visible());
+            if (req.locked() != null) col(tokenId, "locked", req.locked());
+            if (req.ownerId() != null) col(tokenId, "owner_id", req.ownerId());
+            else if (Boolean.TRUE.equals(req.clearOwner())) col(tokenId, "owner_id", null);
+            TokenDto after = read(tokenId);
+            State s = cache.get(tokenId);
+            if (s != null) { s.ownerId = after.ownerId(); s.locked = after.locked(); s.visible = after.visible(); }
+
+            String by = userId.toString();
+            UUID scene = after.sceneId();
+            if (before.visible() && !after.visible()) { // visible -> oculto (§7.6)
+                events.publishAfterCommit(gameId, "tokens", "TOKEN_DELETED", scene, by, null, Map.of("tokenId", tokenId));
+                events.publishAfterCommit(gameId, "dm", "TOKEN_CREATED", scene, by, after.version(), Map.of("token", after));
+            } else if (!before.visible() && after.visible()) { // oculto -> visible
+                events.publishAfterCommit(gameId, "tokens", "TOKEN_CREATED", scene, by, after.version(), Map.of("token", after));
+                events.publishAfterCommit(gameId, "dm", "TOKEN_DELETED", scene, by, null, Map.of("tokenId", tokenId));
+            } else {
+                events.publishAfterCommit(gameId, after.visible() ? "tokens" : "dm", "TOKEN_UPDATED", scene, by,
+                        after.version(), Map.of("token", after));
+            }
+            return after;
+        });
+    }
+
+    @Transactional
+    public void delete(UUID tokenId, UUID userId) {
+        UUID gameId = gameOfToken(tokenId, userId);
+        events.withLock(gameId, () -> {
+            TokenDto t = read(tokenId);
+            jdbc.sql("DELETE FROM vtt.tokens WHERE id = :t").param("t", tokenId).update();
+            cache.remove(tokenId);
+            events.publishAfterCommit(gameId, t.visible() ? "tokens" : "dm", "TOKEN_DELETED", t.sceneId(), userId.toString(),
+                    null, Map.of("tokenId", tokenId));
+            return null;
+        });
+    }
+
+    /** Partida del token, exigiendo ser su máster (un no miembro recibe 404). */
+    private UUID gameOfToken(UUID tokenId, UUID userId) {
+        UUID gameId = jdbc.sql("SELECT s.game_id FROM vtt.tokens t JOIN vtt.scenes s ON s.id = t.scene_id WHERE t.id = :t")
+                .param("t", tokenId).query(UUID.class).optional()
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "No encontrado."));
+        String role = games.roleOf(gameId, userId);
+        if (!"master".equals(role)) throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Solo el máster puede editar tokens.");
+        return gameId;
+    }
+
+    private TokenDto read(UUID tokenId) {
+        return jdbc.sql("""
+                SELECT id, scene_id, actor_id, name, image_key, x, y, width, height, rotation, color, visible, locked,
+                       z_index, version, layer, owner_id, updated_at
+                FROM vtt.tokens WHERE id = :t
+                """).param("t", tokenId).query((rs, n) -> map(rs)).single();
+    }
+
+    private void col(UUID tokenId, String column, Object value) {
+        jdbc.sql("UPDATE vtt.tokens SET " + column + " = :v WHERE id = :t").param("v", value).param("t", tokenId).update();
+    }
+
     // ---------- WebSocket: mover ----------
 
     public void move(UUID gameId, UUID userId, MoveRequest req, boolean end) {
