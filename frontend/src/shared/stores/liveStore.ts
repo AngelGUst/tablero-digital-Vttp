@@ -13,6 +13,7 @@ export interface LiveToken {
   visible: boolean;
   locked: boolean;
   ownerId: string | null;
+  actorId: string | null;
   version: number;
 }
 
@@ -40,6 +41,30 @@ export interface Roll {
   expression: string;
   result: { terms: { sides: number; values: number[] }[]; modifier: number; total: number };
   visibility: 'public' | 'private' | 'gm';
+  createdAt: string;
+}
+
+export interface Hp {
+  current: number;
+  max: number;
+  temp: number;
+}
+
+export interface ActorSummary {
+  id: string;
+  type: 'pc' | 'npc' | 'monster';
+  name: string;
+  imageKey: string | null;
+  hp: Hp | null;
+  ac: number | null;
+  version: number;
+  updatedAt: string;
+}
+
+export interface ActorFull extends ActorSummary {
+  ownerId: string | null;
+  dataSchemaVersion: number;
+  data: Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
   createdAt: string;
 }
 
@@ -84,6 +109,8 @@ export interface Snapshot {
   scene: SceneDto | null;
   members: Member[];
   initiative: Initiative | null;
+  actors: ActorSummary[];
+  actorsFull: ActorFull[];
   tokens: LiveToken[];
 }
 
@@ -97,6 +124,9 @@ interface LiveState {
   members: Member[];
   selectedId: string | null;
   initiative: Initiative | null;
+  actors: Record<string, ActorSummary>;
+  actorsFull: Record<string, ActorFull>;
+  openActorId: string | null;
   rolls: Roll[];
   lastError: { code: string; message: string } | null;
   tokens: Record<string, LiveToken>;
@@ -108,6 +138,8 @@ interface LiveState {
   echoLatency: number[];
   select: (id: string | null) => void;
   addRolls: (r: Roll[]) => void;
+  setActorFull: (a: ActorFull) => void;
+  openActor: (id: string | null) => void;
   setError: (e: { code: string; message: string } | null) => void;
   setConn: (c: ConnState, attempts?: number) => void;
   init: (selfId: string, role: string) => void;
@@ -133,6 +165,9 @@ export const useLive = create<LiveState>((set, get) => ({
   members: [],
   selectedId: null,
   initiative: null,
+  actors: {},
+  actorsFull: {},
+  openActorId: null,
   rolls: [],
   lastError: null,
   tokens: {},
@@ -142,6 +177,13 @@ export const useLive = create<LiveState>((set, get) => ({
   remoteLatency: [],
   echoLatency: [],
   select: (id) => set({ selectedId: id }),
+  openActor: (id) => set({ openActorId: id }),
+  setActorFull: (a) =>
+    set((s) => {
+      const cur = s.actorsFull[a.id];
+      if (cur && cur.version > a.version) return {}; // llegó una respuesta vieja
+      return { actorsFull: { ...s.actorsFull, [a.id]: a }, actors: { ...s.actors, [a.id]: a } };
+    }),
   // Idempotente por rollId y ordenado por fecha: el cliente no confía en el orden de llegada (§7.11).
   addRolls: (incoming) =>
     set((s) => {
@@ -153,7 +195,7 @@ export const useLive = create<LiveState>((set, get) => ({
   setError: (lastError) => set({ lastError }),
   setConn: (conn, attempts) => set((s) => ({ conn, attempts: attempts ?? s.attempts })),
   init: (selfId, role) =>
-    set({ selfId, role, conn: 'IDLE', tokens: {}, sceneId: null, scene: null, scenes: [], members: [], selectedId: null, initiative: null, rolls: [], lastError: null, maxSeq: 0, bootId: null, attempts: 0, remoteLatency: [], echoLatency: [] }),
+    set({ selfId, role, conn: 'IDLE', tokens: {}, sceneId: null, scene: null, scenes: [], members: [], selectedId: null, initiative: null, actors: {}, actorsFull: {}, openActorId: null, rolls: [], lastError: null, maxSeq: 0, bootId: null, attempts: 0, remoteLatency: [], echoLatency: [] }),
   loadSnapshot: (snap) =>
     set((s) => {
       // Si el servidor se reinició, su contador de seq empezó de cero.
@@ -166,6 +208,8 @@ export const useLive = create<LiveState>((set, get) => ({
         scenes: snap.scenes,
         members: snap.members,
         initiative: snap.initiative,
+        actors: Object.fromEntries(snap.actors.map((a) => [a.id, a])),
+        actorsFull: Object.fromEntries(snap.actorsFull.map((a) => [a.id, a])),
         role: snap.game.role,
         tokens: Object.fromEntries(snap.tokens.map((t) => [t.id, t])),
       };
@@ -200,6 +244,27 @@ export const useLive = create<LiveState>((set, get) => ({
           if (get().role === 'master' && ev._ch && (ev._ch === 'public') !== cur.visible) return { maxSeq: s.maxSeq };
           const { [ev.tokenId]: _gone, ...rest } = s.tokens;
           return { maxSeq: s.maxSeq, tokens: rest, selectedId: s.selectedId === ev.tokenId ? null : s.selectedId };
+        }
+        case 'ACTOR_UPDATED': {
+          // Variante dual (§5.1.2): el máster aplica la dm (resumen + ficha completa); los demás, la pública (solo resumen).
+          if ((ev.audience === 'dm') !== (get().role === 'master')) return { maxSeq: s.maxSeq };
+          const summary = ev.summary as ActorSummary | undefined;
+          if (!summary) return { maxSeq: s.maxSeq };
+          const cur = s.actors[summary.id];
+          if (cur && cur.version > summary.version) return { maxSeq: s.maxSeq };
+          const full = ev.full as ActorFull | undefined;
+          return {
+            maxSeq: s.maxSeq,
+            actors: { ...s.actors, [summary.id]: summary },
+            ...(full ? { actorsFull: { ...s.actorsFull, [full.id]: full } } : {}),
+          };
+        }
+        case 'ACTOR_DELETED': {
+          const id = ev.actorId as string | undefined;
+          if (!id) return { maxSeq: s.maxSeq };
+          const { [id]: _a, ...actors } = s.actors;
+          const { [id]: _f, ...actorsFull } = s.actorsFull;
+          return { maxSeq: s.maxSeq, actors, actorsFull, openActorId: s.openActorId === id ? null : s.openActorId };
         }
         case 'INITIATIVE_UPDATED': {
           // Variante dual (§5.1.2): el máster aplica solo la dm; los demás, la pública.

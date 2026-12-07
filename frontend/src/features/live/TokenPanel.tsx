@@ -7,6 +7,7 @@ export function TokenPanel() {
   const role = useLive((s) => s.role);
   const token = useLive((s) => (s.selectedId ? s.tokens[s.selectedId] : undefined));
   const members = useLive((s) => s.members);
+  const actors = useLive((s) => s.actors);
   const [error, setError] = useState<string | null>(null);
 
   if (role !== 'master' || !token) return null;
@@ -44,6 +45,14 @@ export function TokenPanel() {
           onChange={(e) => void patch(e.target.value ? { ownerId: e.target.value } : { clearOwner: true })}>
           <option value="">Sin dueño (solo el máster)</option>
           {owners.map((m) => <option key={m.userId} value={m.userId}>{m.displayName} ({m.role === 'master' ? 'máster' : 'jugador'})</option>)}
+        </select>
+      </label>
+      <label className="block">
+        <span className="text-xs text-white/60">Ficha vinculada (su dueño puede moverlo)</span>
+        <select className={field} value={token.actorId ?? ''}
+          onChange={(e) => void patch(e.target.value ? { actorId: e.target.value } : { clearActor: true })}>
+          <option value="">Sin ficha</option>
+          {Object.values(actors).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select>
       </label>
       <label className="flex items-center gap-2">

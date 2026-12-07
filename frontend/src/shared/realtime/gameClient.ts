@@ -1,6 +1,6 @@
 import { Client, type IMessage, type StompSubscription } from '@stomp/stompjs';
 import { api, freshAccessToken } from '../api/http';
-import { useLive, type Roll, type ServerEvent, type Snapshot } from '../stores/liveStore';
+import { useLive, type ActorFull, type Roll, type ServerEvent, type Snapshot } from '../stores/liveStore';
 
 const BACKOFF_MS = [1000, 2000, 4000, 8000, 16000, 30000];
 const MAX_AUTO_ATTEMPTS = 5;
@@ -128,9 +128,21 @@ export class GameClient {
     if (live.conn === 'LIVE') {
       this.measure(ev);
       live.apply(ev);
+      this.refetchOwnSheet(ev);
     } else {
       this.buffer.push(ev);
       if (this.buffer.length > MAX_BUFFER) this.degrade(); // contracts.md §8.3: demasiado buffer → repetir
+    }
+  }
+
+  /** Un jugador solo recibe el resumen de su ficha: si cambió desde otra pestaña, se vuelve a pedir completa (§7.12). */
+  private refetchOwnSheet(ev: ServerEvent) {
+    if (ev.type !== 'ACTOR_UPDATED' || useLive.getState().role === 'master') return;
+    const id = ev.actorId as string;
+    const mine = useLive.getState().actorsFull[id];
+    const version = (ev.summary as { version?: number } | undefined)?.version ?? 0;
+    if (mine && mine.version < version) {
+      void api<ActorFull>(`/actors/${id}`).then((a) => useLive.getState().setActorFull(a)).catch(() => {});
     }
   }
 
@@ -179,7 +191,7 @@ export class GameClient {
   // ---------- envío ----------
 
   /** La tirada la hace el servidor; el cliente solo pide la expresión y la visibilidad (§6.3). */
-  sendRoll(expression: string, visibility: 'public' | 'private' | 'gm') {
+  sendRoll(expression: string, visibility: 'public' | 'private' | 'gm', actorId?: string) {
     if (useLive.getState().conn !== 'LIVE' || !this.stomp?.connected) return;
     useLive.getState().setError(null);
     this.stomp.publish({
@@ -191,6 +203,7 @@ export class GameClient {
         gameId: this.gameId,
         expression,
         visibility,
+        actorId: actorId ?? null,
       }),
     });
   }

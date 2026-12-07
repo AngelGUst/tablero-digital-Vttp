@@ -17,6 +17,7 @@ export class ApiError extends Error {
     public code: string,
     message: string,
     public fields?: string[],
+    public body?: Record<string, any>, // eslint-disable-line @typescript-eslint/no-explicit-any
   ) {
     super(message);
   }
@@ -64,7 +65,7 @@ async function parse<T>(res: Response): Promise<T> {
   if (res.status === 204) return undefined as T;
   const body = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new ApiError(res.status, body?.code ?? 'UNKNOWN', body?.detail ?? res.statusText, body?.fields);
+    throw new ApiError(res.status, body?.code ?? 'UNKNOWN', body?.detail ?? res.statusText, body?.fields, body ?? undefined);
   }
   return body as T;
 }

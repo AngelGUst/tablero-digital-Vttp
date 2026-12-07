@@ -42,7 +42,7 @@ export function ScenePanel({ gameId }: { gameId: string }) {
   const btn = 'rounded bg-slate-700 px-2 py-1 text-xs hover:bg-slate-600 disabled:opacity-50';
 
   return (
-    <div className="pointer-events-auto absolute right-3 top-14 w-64 rounded-lg bg-black/60 p-2 text-sm">
+    <div className="pointer-events-auto rounded-lg bg-black/60 p-2 text-sm">
       <button className="w-full text-left font-semibold" onClick={() => setOpen(!open)}>
         Escenas {open ? '▾' : '▸'}
       </button>
