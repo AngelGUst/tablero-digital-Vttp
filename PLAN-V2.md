@@ -708,7 +708,7 @@ Base: `/api/v1`. Errores con `ProblemDetail` (RFC 7807) + `code` estable + `corr
 | POST | `/auth/register` | público | Rate limit; modo abierto o invitación |
 | POST | `/auth/login` | público | Devuelve access + set-cookie refresh |
 | POST | `/auth/refresh` | cookie + CSRF | Rotación de refresh |
-| POST | `/auth/logout` | autenticado | Revoca refresh y familia |
+| POST | `/auth/logout` | cookie + CSRF | Revoca la familia de refresh y borra cookies (funciona aunque el access haya caducado) |
 | GET | `/me` | autenticado | Usuario y membresías |
 | GET | `/games` | autenticado | Mis partidas |
 | POST | `/games` | autenticado | Crea partida + miembro máster |

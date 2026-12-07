@@ -28,3 +28,10 @@ management:
     health:
       probes:
         enabled: true
+
+vtt:
+  auth:
+    jwt-secret: ${JWT_SECRET:}
+    registration-mode: ${REGISTRATION_MODE:open}
+    registration-invite-code: ${REGISTRATION_INVITE_CODE:}
+    cookie-secure: ${COOKIE_SECURE:true}
