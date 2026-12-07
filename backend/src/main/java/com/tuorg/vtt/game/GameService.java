@@ -30,9 +30,12 @@ public class GameService {
     private final JdbcClient jdbc;
     private final JsonMapper json;
 
-    public GameService(JdbcClient jdbc, JsonMapper json) {
+    private final com.tuorg.vtt.scene.SceneService scenes;
+
+    public GameService(JdbcClient jdbc, JsonMapper json, com.tuorg.vtt.scene.SceneService scenes) {
         this.jdbc = jdbc;
         this.json = json;
+        this.scenes = scenes;
     }
 
     @Transactional
@@ -52,6 +55,7 @@ public class GameService {
         if (id == null) throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "No se pudo crear la partida.");
         jdbc.sql("INSERT INTO vtt.members (game_id, user_id, role) VALUES (:g, :u, 'master')")
                 .param("g", id).param("u", userId).update();
+        scenes.ensureActiveScene(id, userId);
         return get(id, userId);
     }
 

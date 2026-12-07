@@ -1,0 +1,268 @@
+package com.tuorg.vtt.ws;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+import java.lang.reflect.Type;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.messaging.converter.JacksonJsonMessageConverter;
+import org.springframework.messaging.simp.stomp.StompFrameHandler;
+import org.springframework.messaging.simp.stomp.StompHeaders;
+import org.springframework.messaging.simp.stomp.StompSession;
+import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.web.socket.WebSocketHttpHeaders;
+import org.springframework.web.socket.client.standard.StandardWebSocketClient;
+import org.springframework.web.socket.messaging.WebSocketStompClient;
+
+import com.tuorg.vtt.TestcontainersConfigurationHolder;
+import com.tuorg.vtt.auth.RateLimiter;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@Import(TestcontainersConfigurationHolder.class)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureMockMvc
+class RealtimeTests {
+
+    @LocalServerPort int port;
+    @Autowired MockMvc mvc;
+    @Autowired RateLimiter limiter;
+    final JsonMapper json = JsonMapper.builder().build();
+
+    record User(String id, String token) {}
+
+    @BeforeEach
+    void clean() { limiter.reset(); }
+
+    // ---------- helpers REST ----------
+
+    private User newUser() throws Exception {
+        String u = "w" + UUID.randomUUID().toString().substring(0, 8);
+        mvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"%s\",\"email\":\"%s@x.com\",\"password\":\"correct-horse-1\"}".formatted(u, u)));
+        MvcResult r = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"identifier\":\"%s\",\"password\":\"correct-horse-1\"}".formatted(u))).andReturn();
+        JsonNode n = json.readTree(r.getResponse().getContentAsString());
+        return new User(n.get("user").get("id").asString(), n.get("accessToken").asString());
+    }
+
+    private JsonNode rest(MockHttpServletRequestBuilder req, User u, String body) throws Exception {
+        req.header("Authorization", "Bearer " + u.token());
+        if (body != null) req.contentType(MediaType.APPLICATION_JSON).content(body);
+        MvcResult r = mvc.perform(req).andReturn();
+        assertThat(r.getResponse().getStatus()).as(r.getResponse().getContentAsString()).isLessThan(300);
+        return json.readTree(r.getResponse().getContentAsString());
+    }
+
+    record Fixture(User master, User player, String gameId, String sceneId) {}
+
+    private Fixture game() throws Exception {
+        User master = newUser(), player = newUser();
+        JsonNode g = rest(post("/api/v1/games"), master, "{\"name\":\"Mazmorra\"}");
+        rest(post("/api/v1/games/join"), player, "{\"inviteCode\":\"%s\"}".formatted(g.get("inviteCode").asString()));
+        String gameId = g.get("id").asString();
+        String sceneId = rest(get("/api/v1/games/" + gameId + "/state"), master, null).get("activeSceneId").asString();
+        return new Fixture(master, player, gameId, sceneId);
+    }
+
+    private String token(Fixture f, String name, boolean visible, String ownerId) throws Exception {
+        String owner = ownerId == null ? "" : ",\"ownerId\":\"" + ownerId + "\"";
+        return rest(post("/api/v1/games/" + f.gameId() + "/tokens"), f.master(),
+                "{\"name\":\"%s\",\"x\":100,\"y\":100,\"visible\":%s%s}".formatted(name, visible, owner)).get("id").asString();
+    }
+
+    // ---------- helpers STOMP ----------
+
+    private StompSession connect(String bearer, String protocol, BlockingQueue<Object> errors) throws Exception {
+        WebSocketStompClient client = new WebSocketStompClient(new StandardWebSocketClient());
+        client.setMessageConverter(new JacksonJsonMessageConverter());
+        StompHeaders h = new StompHeaders();
+        if (bearer != null) h.add("Authorization", "Bearer " + bearer);
+        if (protocol != null) h.add("X-VTT-Protocol", protocol);
+        return client.connectAsync("ws://localhost:" + port + "/ws", new WebSocketHttpHeaders(), h,
+                new StompSessionHandlerAdapter() {
+                    @Override public void handleTransportError(StompSession s, Throwable ex) { errors.add(ex); }
+                    @Override public void handleException(StompSession s, org.springframework.messaging.simp.stomp.StompCommand c,
+                                                          StompHeaders hd, byte[] p, Throwable ex) { errors.add(ex); }
+                    @Override public void handleFrame(StompHeaders hd, Object payload) { errors.add(hd.getFirst("message")); }
+                }).get(5, TimeUnit.SECONDS);
+    }
+
+    private BlockingQueue<Map<String, Object>> subscribe(StompSession s, String dest) {
+        BlockingQueue<Map<String, Object>> q = new LinkedBlockingQueue<>();
+        s.subscribe(dest, new StompFrameHandler() {
+            @Override public Type getPayloadType(StompHeaders hd) { return Map.class; }
+            @SuppressWarnings("unchecked")
+            @Override public void handleFrame(StompHeaders hd, Object p) { q.add((Map<String, Object>) p); }
+        });
+        return q;
+    }
+
+    private Map<String, Object> next(BlockingQueue<Map<String, Object>> q) throws Exception {
+        Map<String, Object> m = q.poll(5, TimeUnit.SECONDS);
+        assertThat(m).as("evento esperado").isNotNull();
+        return m;
+    }
+
+    private void move(StompSession s, Fixture f, String tokenId, double x, double y, boolean end) {
+        String dest = "/app/games/" + f.gameId() + "/" + (end ? "tokens.moveEnd" : "tokens.move");
+        s.send(dest, Map.of("protocolVersion", 1, "requestId", UUID.randomUUID().toString(),
+                "type", end ? "TOKEN_MOVE_END_REQUEST" : "TOKEN_MOVE_REQUEST", "gameId", f.gameId(),
+                "sceneId", f.sceneId(), "tokenId", tokenId, "x", x, "y", y, "rotation", 0));
+    }
+
+    private void pause() throws Exception { Thread.sleep(400); }
+
+    // ---------- tests ----------
+
+    @Test
+    void connectRequiresValidTokenAndProtocol() throws Exception {
+        User u = newUser();
+        BlockingQueue<Object> errs = new LinkedBlockingQueue<>();
+        assertThatThrownBy(() -> connect(null, "1", errs)).isNotNull();
+        assertThatThrownBy(() -> connect("basura", "1", errs)).isNotNull();
+        assertThatThrownBy(() -> connect(u.token(), null, errs)).isNotNull();
+        assertThatThrownBy(() -> connect(u.token(), "2", errs)).isNotNull();
+        StompSession ok = connect(u.token(), "1", errs);
+        assertThat(ok.isConnected()).isTrue();
+        ok.disconnect();
+    }
+
+    @Test
+    void subscribeIsAuthorizedByMembershipAndRole() throws Exception {
+        Fixture f = game();
+        User stranger = newUser();
+        BlockingQueue<Object> errs = new LinkedBlockingQueue<>();
+
+        StompSession player = connect(f.player().token(), "1", errs);
+        subscribe(player, "/topic/games/" + f.gameId() + "/dm");
+        assertThat(errs.poll(5, TimeUnit.SECONDS)).as("jugador en /dm").isNotNull();
+
+        StompSession out = connect(stranger.token(), "1", errs);
+        subscribe(out, "/topic/games/" + f.gameId() + "/tokens");
+        assertThat(errs.poll(5, TimeUnit.SECONDS)).as("ajeno en tokens").isNotNull();
+
+        StompSession master = connect(f.master().token(), "1", errs);
+        BlockingQueue<Map<String, Object>> dm = subscribe(master, "/topic/games/" + f.gameId() + "/dm");
+        pause();
+        assertThat(master.isConnected()).isTrue();
+        assertThat(dm).isEmpty();
+        master.disconnect();
+    }
+
+    @Test
+    void ownerMovesTokenAndEveryoneSeesOrderedVersionedEvents() throws Exception {
+        Fixture f = game();
+        String tokenId = token(f, "Aria", true, f.player().id());
+        BlockingQueue<Object> errs = new LinkedBlockingQueue<>();
+        StompSession master = connect(f.master().token(), "1", errs);
+        StompSession player = connect(f.player().token(), "1", errs);
+        BlockingQueue<Map<String, Object>> seenByMaster = subscribe(master, "/topic/games/" + f.gameId() + "/tokens");
+        BlockingQueue<Map<String, Object>> seenByPlayer = subscribe(player, "/topic/games/" + f.gameId() + "/tokens");
+        pause();
+
+        move(player, f, tokenId, 150, 160, false);
+        move(player, f, tokenId, 200, 210, false);
+        move(player, f, tokenId, 250, 260, true);
+
+        for (var q : List.of(seenByMaster, seenByPlayer)) {
+            Map<String, Object> a = next(q), b = next(q), c = next(q);
+            assertThat(a.get("type")).isEqualTo("TOKEN_MOVED");
+            assertThat(c.get("type")).isEqualTo("TOKEN_MOVE_END");
+            assertThat(((Number) a.get("version")).longValue()).isEqualTo(1);
+            assertThat(((Number) b.get("version")).longValue()).isEqualTo(2);
+            assertThat(((Number) c.get("version")).longValue()).isEqualTo(3);
+            assertThat(((Number) b.get("seq")).longValue()).isGreaterThan(((Number) a.get("seq")).longValue());
+            assertThat(((Number) c.get("seq")).longValue()).isGreaterThan(((Number) b.get("seq")).longValue());
+            assertThat(c.get("by")).isEqualTo(f.player().id());
+        }
+
+        // El snapshot refleja la posición final y un lastSeq consistente con los eventos recibidos.
+        JsonNode snap = rest(get("/api/v1/games/" + f.gameId() + "/state"), f.player(), null);
+        JsonNode t = snap.get("tokens").get(0);
+        assertThat(t.get("x").asDouble()).isEqualTo(250.0);
+        assertThat(t.get("version").asLong()).isEqualTo(3);
+        assertThat(snap.get("lastSeq").asLong()).isGreaterThanOrEqualTo(3);
+        assertThat(snap.get("serverBootId").asString()).isEqualTo(GameEvents.BOOT_ID.toString());
+        master.disconnect();
+        player.disconnect();
+    }
+
+    @Test
+    void permissionErrorsGoToTheUserQueue() throws Exception {
+        Fixture f = game();
+        String foreign = token(f, "Goblin", true, null);       // sin dueño
+        String locked = token(f, "Estatua", true, f.player().id());
+        BlockingQueue<Object> errs = new LinkedBlockingQueue<>();
+        StompSession player = connect(f.player().token(), "1", errs);
+        BlockingQueue<Map<String, Object>> errors = subscribe(player, "/user/queue/errors");
+        BlockingQueue<Map<String, Object>> pub = subscribe(player, "/topic/games/" + f.gameId() + "/tokens");
+        pause();
+
+        move(player, f, foreign, 5, 5, false);
+        assertThat(next(errors).get("code")).isEqualTo("NOT_OWNER");
+
+        move(player, f, UUID.randomUUID().toString(), 5, 5, false);
+        assertThat(next(errors).get("code")).isEqualTo("TOKEN_NOT_FOUND");
+
+        move(player, f, locked, 1e12, 5, false);
+        assertThat(next(errors).get("code")).isEqualTo("INVALID_COORDINATES");
+
+        assertThat(pub.poll(500, TimeUnit.MILLISECONDS)).as("no se difundió nada").isNull();
+        player.disconnect();
+    }
+
+    @Test
+    void hiddenTokensOnlyReachTheMasterAndAreFilteredFromSnapshot() throws Exception {
+        Fixture f = game();
+        String hidden = token(f, "Emboscada", false, null);
+        BlockingQueue<Object> errs = new LinkedBlockingQueue<>();
+        StompSession master = connect(f.master().token(), "1", errs);
+        StompSession player = connect(f.player().token(), "1", errs);
+        BlockingQueue<Map<String, Object>> dm = subscribe(master, "/topic/games/" + f.gameId() + "/dm");
+        BlockingQueue<Map<String, Object>> pubPlayer = subscribe(player, "/topic/games/" + f.gameId() + "/tokens");
+        BlockingQueue<Map<String, Object>> errorsPlayer = subscribe(player, "/user/queue/errors");
+        pause();
+
+        move(master, f, hidden, 300, 300, false);
+        assertThat(next(dm).get("type")).isEqualTo("TOKEN_MOVED");
+        assertThat(pubPlayer.poll(500, TimeUnit.MILLISECONDS)).isNull();
+
+        move(player, f, hidden, 1, 1, false);
+        assertThat(next(errorsPlayer).get("code")).isEqualTo("TOKEN_NOT_FOUND"); // no revela que existe
+
+        assertThat(rest(get("/api/v1/games/" + f.gameId() + "/state"), f.player(), null).get("tokens")).isEmpty();
+        assertThat(rest(get("/api/v1/games/" + f.gameId() + "/state"), f.master(), null).get("tokens")).hasSize(1);
+        master.disconnect();
+        player.disconnect();
+    }
+
+    @Test
+    void stateOfForeignGameIs404() throws Exception {
+        Fixture f = game();
+        User stranger = newUser();
+        MvcResult r = mvc.perform(get("/api/v1/games/" + f.gameId() + "/state")
+                .header("Authorization", "Bearer " + stranger.token())).andReturn();
+        assertThat(r.getResponse().getStatus()).isEqualTo(404);
+    }
+}
