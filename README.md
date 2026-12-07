@@ -2,7 +2,7 @@
 
 Tablero virtual de rol (5e SRD) autohospedado: tablero con tokens en tiempo real, iniciativa, dados y fichas.
 
-**Stack:** React 19 + TypeScript + Konva · Spring Boot / Java · PostgreSQL 17 · MinIO · Docker Compose · Caddy.
+**Stack:** React 19 + TypeScript + Konva · Spring Boot / Java · PostgreSQL 17 · Garage (S3) · Docker Compose · Caddy.
 
 ## Documentación
 
@@ -31,7 +31,7 @@ Requisitos: JDK 25 (LTS), Docker, Node 24 y pnpm 11.
 
 ```bash
 cp .env.example .env            # rellena DB_PASSWORD y claves; .env no se sube a git
-docker compose up -d postgres   # Postgres 17 en 127.0.0.1:5433 (5433 evita chocar con un Postgres local)
+docker compose up -d postgres garage   # Postgres en 127.0.0.1:5433 (evita chocar con uno local) y Garage
 
 # Backend (carga las variables de .env en el shell)
 cd backend
@@ -42,7 +42,7 @@ set -a && . ../.env && set +a
 pnpm --filter @vtt/frontend dev # http://localhost:5173
 ```
 
-MinIO está en el perfil `storage` (`docker compose --profile storage up -d`) y requiere una `MINIO_IMAGE` válida; ver nota en PLAN-V2 §3.2.
+Garage (almacenamiento S3) arranca con `docker compose up -d garage`. Tras el primer arranque ejecuta una vez `./infra/garage/init.sh` para habilitar la lectura pública del bucket.
 
 ## Convenciones
 

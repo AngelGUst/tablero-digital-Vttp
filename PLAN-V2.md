@@ -1,7 +1,7 @@
 # Plan de Desarrollo V2 — VTT self-hosted
 
 **Proyecto:** tablero virtual de rol (5e SRD) con control total sobre la infraestructura
-**Stack:** React 19 + TypeScript + Konva · Spring Boot 4 / Java 25 · PostgreSQL 17 · MinIO · Docker Compose · Caddy
+**Stack:** React 19 + TypeScript + Konva · Spring Boot 4 / Java 25 · PostgreSQL 17 · Garage (S3) · Docker Compose · Caddy
 **Modelo:** web responsive → PWA → desktop (Tauri)
 **Última actualización:** 2026-12-05
 **Estado:** plan consolidado tras la revisión técnica (`REVISION-PLAN.md`)
@@ -21,7 +21,7 @@ V2 mantiene la visión y el alcance, pero corrige los puntos que habrían obliga
 | Iniciativa | `active` por fila | Turno y ronda en `games`, entradas ordenadas |
 | Auth | Access 15 min + refresh stateless | Refresh opaco revocable con rotación, CSRF, expiración de WS |
 | Archivos | `map_url` prefirmada | `map_key` + subdominio `files.` con cache inmutable; subida proxy con validación real |
-| Backups | `pg_dump` a MinIO del mismo VPS | Copia off-site cifrada + prueba de restauración |
+| Backups | `pg_dump` al almacenamiento del mismo VPS | Copia off-site cifrada + prueba de restauración |
 | Proceso | Fases 0–8 | Fase 1.5 de contratos congelados, DoD con sync/reconnect, 20–30 % de colchón |
 
 Los cambios de producto que requieren una decisión tuya están en §17, con un valor por defecto ya elegido.
@@ -110,7 +110,7 @@ Restricción de escala: "sin límite de jugadores" significa **2–12 personas f
 | Hot path | JDBC batch (`JdbcTemplate`) | Movimiento de tokens fuera de JPA |
 | Migraciones | Flyway | `V1__init.sql`, inmutables |
 | Base de datos | PostgreSQL 17 | JSONB, `pg_trgm`, `citext` |
-| Archivos | MinIO (release pinneada) | AGPL; alternativa Garage/SeaweedFS |
+| Archivos | Garage v2.x (un nodo) | AGPL-3.0; API S3; lectura pública por modo website. Sustituye a MinIO (ver §3.1) |
 | Proxy | Caddy 2 | TLS automático; subdominio `files.` |
 | Contenedores | Docker + Compose | Sin Kubernetes |
 | CI/CD | GitHub Actions + GHCR | Build en CI, no en el VPS |
@@ -122,14 +122,14 @@ Restricción de escala: "sin límite de jugadores" significa **2–12 personas f
 - **WebSocket nativo.** SockJS está deprecado y no aporta en navegadores actuales; además complica el proxy.
 - **Mutaciones por REST, tiempo real por WS.** Crear/editar/borrar tokens, actores, escenas e iniciativa va por REST (validación única, idempotencia, tests sencillos) y el servidor difunde el evento por WS. Solo el movimiento de tokens y las tiradas van por WS por latencia.
 - **PostgreSQL 17.** `citext` para email/usuario case-insensitive, JSONB para fichas, `pg_trgm` para búsqueda futura. `gen_random_uuid()` es nativo desde PG13; no hace falta `pgcrypto`.
-- **MinIO con subdominio propio.** Evita firmas rotas por proxy y permite cache inmutable en mapas y tokens.
+- **Garage con subdominio propio.** Evita firmas rotas por proxy y permite cache inmutable en mapas y tokens. Se eligió sobre MinIO porque no se localizó la imagen oficial de MinIO en Docker Hub ni en Quay (2026-12-06). Garage corre en modo de un solo nodo (`replication_factor = 1`): su guía lo desaconseja para producción por la falta de redundancia, así que el backup off-site de §10.5 es obligatorio, no opcional. La lectura pública usa el modo website del bucket (`infra/garage/init.sh`), servido por Caddy con `Host: <bucket>.web.garage`.
 - **Backups off-site.** El backup en el mismo host no es un backup.
 
 ### 3.2. Versiones y pinneado
 
-> **Por verificar antes del Día 4:** que Spring Boot 4.0 / Framework 7 / Security 7 estén disponibles en su versión estable y que SockJS esté realmente retirado (el plan lo asume). Comprobar también la tag exacta de MinIO y el estado de su consola community; las tags `xx` de los ejemplos son placeholders.
+> **Verificado (2026-12-06):** Spring Boot 4.2.0 es estable, exige Java 17+ y funciona con Java 25; el proyecto usa Boot 4.2.0 + Java 25. **No se confirmó** que SockJS esté eliminado en Framework 7 (su documentación aún lo incluye); el plan usa WebSocket nativo igualmente. La imagen oficial de MinIO no se encontró; el almacenamiento es Garage `dxflrs/garage:v2.6.0`.
 
-- Pinnea imágenes Docker por tag exacto (nunca `latest`): `postgres:17.5-alpine`, `minio/minio:RELEASE.2025-xx-xxTxx-xx-xxZ`, `caddy:2.10-alpine`.
+- Pinnea imágenes Docker por tag exacto (nunca `latest`): `postgres:17.5-alpine`, `dxflrs/garage:v2.6.0`, `caddy:2.10-alpine`.
 - Pinnea dependencias del frontend con lockfile y Renovate/Dependabot.
 - Spring Boot 4 y Java 25 son el default; si prefieres ecosistema más probado, Boot 3.5 + Java 21 funciona con este mismo plan salvo las APIs de Security 7.
 
@@ -146,7 +146,7 @@ Restricción de escala: "sin límite de jugadores" significa **2–12 personas f
             ▼                              ▼
 ┌─────────────────────────────────────────────────────────────┐
 │                        Caddy 2                              │
-│   vtt.dominio → frontend/backend     files.dominio → MinIO  │
+│   vtt.dominio → frontend/backend     files.dominio → Garage │
 └───────────┬──────────────────────────────┬──────────────────┘
             │                              │
             ▼                              ▼
@@ -158,7 +158,7 @@ Restricción de escala: "sin límite de jugadores" significa **2–12 personas f
                  ┌──────────────────────┼──────────────────────┐
                  ▼                      ▼                      ▼
          ┌───────────────┐      ┌───────────────┐      ┌───────────────┐
-         │ PostgreSQL 17 │      │     MinIO     │      │  Disco host   │
+         │ PostgreSQL 17 │      │    Garage     │      │  Disco host   │
          │  schema vtt   │      │  assets S3    │      │  logs/tmp     │
          └───────────────┘      └───────────────┘      └───────────────┘
                                         │
@@ -403,7 +403,7 @@ Notas:
 - El rol `master` en `members` se crea junto con la partida; el servicio lo garantiza.
 - `tokens.visible = false` significa "oculto a jugadores y espectadores", no "no renderizado".
 - `tokens.locked = true` solo lo mueve el máster (útil para puertas, trampas, objetos).
-- `assets.game_id` cascadea la fila, pero **no** el objeto en MinIO: un job de limpieza borra huérfanos.
+- `assets.game_id` cascadea la fila, pero **no** el objeto en Garage: un job de limpieza borra huérfanos.
 - No se añade GIN sobre `actors.data` todavía; llega con el compendio (fase 2) cuando haya búsquedas reales.
 
 ### 5.3. Ficha `actors.data` (v1)
@@ -760,7 +760,7 @@ Base: `/api/v1`. Errores con `ProblemDetail` (RFC 7807) + `code` estable + `corr
 
 ### 7.3. Subida de archivos
 
-Flujo elegido: **proxy por backend** (streaming a MinIO), no prefirmado directo.
+Flujo elegido: **proxy por backend** (streaming a Garage por la API S3), no prefirmado directo.
 
 1. `POST /api/v1/files` multipart: `file`, `kind`, `gameId?`.
 2. Límites: 10 MB mapas, 2 MB tokens/avatares; `image/png`, `image/jpeg`, `image/webp`.
@@ -771,7 +771,7 @@ Flujo elegido: **proxy por backend** (streaming a MinIO), no prefirmado directo.
 7. Opcional P1: re-encodear a WebP y generar thumbnail; elimina EXIF y payloads.
 8. Job de limpieza: assets sin referencia y objetos sin fila, con >30 días.
 
-Ventaja frente a prefirmado: una sola ruta de validación y no hace falta CORS en MinIO. Coste: el backend mueve los bytes; con 10 MB y pocas subidas es irrelevante.
+Ventaja frente a prefirmado: una sola ruta de validación y no hace falta CORS en Garage. Coste: el backend mueve los bytes; con 10 MB y pocas subidas es irrelevante.
 
 ### 7.4. Hot path de tokens
 
@@ -953,34 +953,26 @@ Reglas:
 
 Solo infraestructura en Docker; backend y frontend en local para hot reload:
 
+El archivo real es [`docker-compose.yml`](docker-compose.yml) (fuente de verdad; no se duplica aquí para evitar desfases). Servicios: `postgres` (17.5-alpine, `127.0.0.1:5433`) y `garage`. Extracto del almacenamiento:
+
 ```yaml
-# docker-compose.yml (dev)
-services:
-  postgres:
-    image: postgres:17.5-alpine
+  garage:
+    image: dxflrs/garage:v2.6.0
+    command: ["/garage", "server", "--single-node", "--default-bucket"]
     environment:
-      POSTGRES_DB: vtt
-      POSTGRES_USER: vtt
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
-    ports: ["127.0.0.1:5432:5432"]
-    volumes: [pg_data:/var/lib/postgresql/data]
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U vtt -d vtt"]
-      interval: 5s
-      retries: 10
-
-  minio:
-    image: minio/minio:RELEASE.2025-xx-xxTxx-xx-xxZ
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: ${MINIO_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD}
-    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
-    volumes: [minio_data:/data]
-
-volumes:
-  pg_data:
-  minio_data:
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:?define GARAGE_RPC_SECRET en .env}
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?define GARAGE_ADMIN_TOKEN en .env}
+      GARAGE_DEFAULT_ACCESS_KEY: ${S3_ACCESS_KEY:?define S3_ACCESS_KEY en .env}
+      GARAGE_DEFAULT_SECRET_KEY: ${S3_SECRET_KEY:?define S3_SECRET_KEY en .env}
+      GARAGE_DEFAULT_BUCKET: ${S3_BUCKET:-vtt-assets}
+    ports:
+      - "127.0.0.1:3900:3900"   # API S3
+      - "127.0.0.1:3902:3902"   # lectura pública (modo website)
+      - "127.0.0.1:3903:3903"   # API admin y GUI
+    volumes:
+      - ./infra/garage/garage.toml:/etc/garage.toml:ro
+      - garage_meta:/var/lib/garage/meta
+      - garage_data:/var/lib/garage/data
 ```
 
 Frontend `vite.config.ts`:
@@ -998,68 +990,7 @@ Así no hay CORS ni cookies cross-site en desarrollo.
 
 ### 10.2. Producción
 
-```yaml
-# docker-compose.prod.yml (extracto)
-services:
-  postgres:
-    image: postgres:17.5-alpine
-    restart: unless-stopped
-    environment: { POSTGRES_DB: vtt, POSTGRES_USER: vtt, POSTGRES_PASSWORD: ${DB_PASSWORD} }
-    volumes: [pg_data:/var/lib/postgresql/data]
-    healthcheck: { test: ["CMD-SHELL", "pg_isready -U vtt -d vtt"], interval: 10s, retries: 10 }
-    # sin ports: solo red interna
-
-  minio:
-    image: minio/minio:RELEASE.2025-xx-xxTxx-xx-xxZ
-    restart: unless-stopped
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: ${MINIO_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD}
-      MINIO_SERVER_URL: https://files.example.com
-    volumes: [minio_data:/data]
-    # sin ports
-
-  backend:
-    image: ghcr.io/tuorg/vtt-backend:${TAG}
-    restart: unless-stopped
-    environment:
-      SPRING_PROFILES_ACTIVE: prod
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/vtt
-      SPRING_DATASOURCE_USERNAME: vtt
-      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
-      MINIO_URL: http://minio:9000
-      MINIO_ACCESS_KEY: ${MINIO_USER}
-      MINIO_SECRET_KEY: ${MINIO_PASSWORD}
-      MINIO_BUCKET: vtt-assets
-      JWT_SECRET: ${JWT_SECRET}
-      PUBLIC_FILES_BASE_URL: https://files.example.com
-    depends_on:
-      postgres: { condition: service_healthy }
-      minio: { condition: service_started }
-    mem_limit: 1536m
-    # sin ports
-
-  frontend:
-    image: ghcr.io/tuorg/vtt-frontend:${TAG}
-    restart: unless-stopped
-
-  caddy:
-    image: caddy:2.10-alpine
-    restart: unless-stopped
-    ports: ["80:80", "443:443"]
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    depends_on: [backend, frontend]
-
-volumes:
-  pg_data:
-  minio_data:
-  caddy_data:
-  caddy_config:
-```
+El archivo real es [`docker-compose.prod.yml`](docker-compose.prod.yml). Reglas: Postgres y Garage sin puertos publicados, `restart: unless-stopped`, `mem_limit` en el backend y solo Caddy expone 80/443. El `backend` recibe `S3_URL`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` y `S3_BUCKET`.
 
 ### 10.3. Caddyfile
 
@@ -1090,13 +1021,16 @@ vtt.example.com {
 
 files.example.com {
   encode zstd gzip
-  reverse_proxy minio:9000
+  reverse_proxy garage:3902 {
+    header_up Host vtt-assets.web.garage
+  }
+  header Cache-Control "public, max-age=31536000, immutable"
 }
 ```
 
 - `files.` sirve objetos públicos inmutables. La subida va por el backend, nunca directa.
 - El bucket `vtt-assets` permite lectura anónima de `*` y escritura solo con credenciales.
-- `MINIO_SERVER_URL` debe coincidir con `https://files.example.com` para que cualquier URL firmada futura sea válida.
+- Garage sirve la lectura pública por su modo website: tras el primer arranque hay que ejecutar `infra/garage/init.sh` (permite la lectura del bucket). La escritura exige las credenciales S3 y solo la usa el backend.
 
 ### 10.4. VPS y costes
 
@@ -1107,12 +1041,12 @@ files.example.com {
 | Backup off-site | Hetzner Storage Box 1 TB o Backblaze B2 | ~€4–6/mes |
 | Dominio | .com/.dev | ~€10–15/año |
 
-Total realista: **€13–16/mes**. CX22 funciona, pero 4 GB con Java + Postgres + MinIO + build es justo; si eliges CX22, nunca construyas imágenes en el VPS.
+Total realista: **€13–16/mes**. CX22 funciona, pero 4 GB con Java + Postgres + Garage + build es justo; si eliges CX22, nunca construyas imágenes en el VPS.
 
 ### 10.5. Backups
 
 - **PostgreSQL**: `pg_dump -Fc` diario + restic/Borg a almacenamiento externo.
-- **MinIO**: backup del volumen `minio_data` (mapas y tokens) con restic.
+- **Garage**: backup de los volúmenes `garage_meta` y `garage_data` (mapas y tokens) con restic. Con `replication_factor = 1` es la única copia: este backup es crítico.
 - **Secretos**: `.env` y claves cifradas aparte.
 - Retención: 7 diarias, 4 semanales, 3 mensuales.
 - **Prueba de restauración mensual** en una base limpia; medir tiempo y documentarlo.
@@ -1123,7 +1057,7 @@ Ejemplo de job:
 
 ```bash
 pg_dump -Fc -U vtt -h 127.0.0.1 vtt | restic backup --stdin --stdin-filename vtt.dump
-restic backup /srv/vtt/minio_data
+restic backup /var/lib/docker/volumes/vtt_garage_data /var/lib/docker/volumes/vtt_garage_meta
 restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 3 --prune
 ```
 
@@ -1163,7 +1097,7 @@ deploy (tag o manual):
 
 ### 10.8. Hardening del host
 
-- Solo puertos 22/80/443; Postgres y MinIO nunca publicados.
+- Solo puertos 22/80/443; Postgres y Garage nunca publicados.
 - SSH con claves, sin login de root, `PasswordAuthentication no`.
 - `ufw` + `fail2ban` + `unattended-upgrades`.
 - Docker daemon con log rotation por defecto.
@@ -1176,7 +1110,7 @@ Debe cubrir, con comandos copiables:
 
 1. Desplegar una versión y verificar health.
 2. Rollback a la versión anterior.
-3. Restaurar un backup de Postgres y de MinIO.
+3. Restaurar un backup de Postgres y de Garage.
 4. Rotar `JWT_SECRET` sin cerrar sesiones (ventana de dos claves).
 5. Rotar el código de invitación de una partida.
 6. Diagnóstico: WS no conecta, mapas no cargan, 502 de Caddy, disco lleno.
@@ -1268,7 +1202,7 @@ Regla de fases: no se empieza la siguiente sin el DoD de la anterior y sin haber
 | Móvil inutilizable | Media | Medio | Tablet como objetivo; PWA en Fase 8 |
 | Cansancio a los 2 meses | Alta | Muy alto | Fases cortas, sesión jugada al cerrar cada fase, alcance congelado |
 | VPS sin memoria (OOM) | Media | Alto | CX32 o builds en CI + swap; límites de memoria |
-| MinIO AGPL / cambios de consola | Baja | Medio | Uso interno sin modificar; evaluar Garage/SeaweedFS |
+| Garage de un solo nodo sin redundancia | Media | Alto | Backup off-site de sus volúmenes con restauración probada; AGPL sin modificar |
 | Registro público con spam | Media | Medio | Rate limit, verificación email o modo invitación |
 | GDPR si se abre en la UE | Media | Medio | Privacidad, exportación/borrado, DPA del proveedor |
 
@@ -1307,7 +1241,7 @@ vtt/
 │   │   ├── initiative/    entradas, turno, ronda
 │   │   ├── dice/          parser y persistencia
 │   │   ├── ws/            configuración STOMP, interceptores, presencia
-│   │   ├── files/         MinIO, validación, assets
+│   │   ├── files/         Garage (S3), validación, assets
 │   │   └── common/        errores, DTOs, seguridad, auditoría
 │   └── src/main/resources/
 │       ├── application.yml
@@ -1341,7 +1275,7 @@ Convenciones:
 
 ADRs iniciales:
 
-1. `0001-stack.md` — React/Spring/Postgres/MinIO.
+1. `0001-stack.md` — React/Spring/Postgres/Garage.
 2. `0002-auth-tokens.md` — access en memoria + refresh opaco rotativo.
 3. `0003-ws-protocol.md` — destinos, canales, versiones, snapshot.
 4. `0004-hot-path.md` — JPA para CRUD, JDBC batch para movimiento.
@@ -1359,7 +1293,7 @@ ADRs iniciales:
 - Crear `docs/contracts.md` esqueleto y `docs/permissions.md`.
 
 **Día 2 — Infra dev y esquema**
-- `docker-compose.yml` con Postgres 17 + MinIO, puertos en `127.0.0.1`.
+- `docker-compose.yml` con Postgres 17 + Garage, puertos en `127.0.0.1`.
 - `V1__init.sql` completo; aplicar con Flyway y verificar con `psql`.
 - Script de arranque/parada y README de desarrollo.
 
@@ -1427,7 +1361,7 @@ License available at https://creativecommons.org/licenses/by/4.0/legalcode.
 - Open5e agrega contenido con licencias mixtas (OGL y CC): verifica cada dataset antes de importarlo.
 - Mapas/tokens: 2-Minute Tabletop restringe uso comercial; Forgotten Adventures tiene packs gratuitos con licencia; Dyson Logos es CC-BY. Revisa cada asset.
 - Contenido subido por usuarios: responsabilidad suya; dilo en los TyC y ofrece un canal de retirada.
-- MinIO es AGPL-3.0: uso interno sin modificar es aceptable; si distribuyes el servicio, revisa obligaciones.
+- Garage es AGPL-3.0: uso interno sin modificar es aceptable; si lo modificas y lo ofreces como servicio de red, debes publicar tus cambios.
 - Si abres registro en la UE: política de privacidad, base legal, exportación/borrado, DPA del proveedor y consentimiento de cookies solo si añades analítica.
 
 ---
@@ -1441,7 +1375,7 @@ License available at https://creativecommons.org/licenses/by/4.0/legalcode.
 - Spring WebSocket/STOMP: https://spring.io/guides/gs/messaging-stomp-websocket/
 - Spring Security: https://docs.spring.io/spring-security/reference/
 - Flyway: https://documentation.red-gate.com/flyway
-- MinIO: https://min.io/docs/minio/linux/index.html
+- Garage: https://garagehq.deuxfleurs.fr/documentation/quick-start/
 - Caddy: https://caddyserver.com/docs/
 - restic: https://restic.readthedocs.io/
 - dnd-kit: https://dndkit.com/
