@@ -194,6 +194,11 @@ public class TokenService {
                 """).param("s", sceneId).param("all", includeHidden).query((rs, n) -> map(rs)).list());
     }
 
+    /** Olvida los tokens de una escena borrada (la BD los eliminó en cascada). */
+    public void evictScene(UUID sceneId) {
+        cache.values().removeIf(s -> s.sceneId.equals(sceneId));
+    }
+
     private static boolean finite(Double d) { return d != null && Double.isFinite(d); }
 
     private static TokenDto map(java.sql.ResultSet rs) throws java.sql.SQLException {
