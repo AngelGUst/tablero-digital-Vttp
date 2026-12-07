@@ -19,6 +19,11 @@ spring:
         default_schema: vtt
         jdbc.time_zone: UTC
 
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
+
 management:
   endpoints:
     web:
@@ -35,3 +40,9 @@ vtt:
     registration-mode: ${REGISTRATION_MODE:open}
     registration-invite-code: ${REGISTRATION_INVITE_CODE:}
     cookie-secure: ${COOKIE_SECURE:true}
+  storage:
+    url: ${S3_URL:http://localhost:3900}
+    region: ${S3_REGION:garage}
+    access-key: ${S3_ACCESS_KEY:}
+    secret-key: ${S3_SECRET_KEY:}
+    bucket: ${S3_BUCKET:vtt-assets}

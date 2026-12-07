@@ -11,6 +11,12 @@ export default defineConfig({
     // Mismo origen en dev: sin CORS ni cookies cross-site (PLAN-V2 §10.1)
     proxy: {
       '/api': backend,
+      // Archivos públicos (Garage, modo website). En producción los sirve Caddy en files.<dominio>.
+      '/files': {
+        target: 'http://localhost:3902',
+        rewrite: (path) => path.replace(/^\/files/, ''),
+        headers: { Host: `${process.env.S3_BUCKET ?? 'vtt-assets'}.web.garage` },
+      },
       '/ws': { target: backend.replace(/^http/, 'ws'), ws: true },
     },
   },
