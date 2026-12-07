@@ -33,6 +33,16 @@ export interface Member {
   role: string;
 }
 
+export interface Roll {
+  rollId: string;
+  userId: string;
+  userName: string;
+  expression: string;
+  result: { terms: { sides: number; values: number[] }[]; modifier: number; total: number };
+  visibility: 'public' | 'private' | 'gm';
+  createdAt: string;
+}
+
 export interface ServerEvent {
   type: string;
   eventId: string;
@@ -69,6 +79,8 @@ interface LiveState {
   scenes: SceneDto[];
   members: Member[];
   selectedId: string | null;
+  rolls: Roll[];
+  lastError: { code: string; message: string } | null;
   tokens: Record<string, LiveToken>;
   maxSeq: number;
   bootId: string | null;
@@ -77,6 +89,8 @@ interface LiveState {
   remoteLatency: number[];
   echoLatency: number[];
   select: (id: string | null) => void;
+  addRolls: (r: Roll[]) => void;
+  setError: (e: { code: string; message: string } | null) => void;
   setConn: (c: ConnState, attempts?: number) => void;
   init: (selfId: string, role: string) => void;
   loadSnapshot: (s: Snapshot) => void;
@@ -100,6 +114,8 @@ export const useLive = create<LiveState>((set, get) => ({
   scenes: [],
   members: [],
   selectedId: null,
+  rolls: [],
+  lastError: null,
   tokens: {},
   maxSeq: 0,
   bootId: null,
@@ -107,9 +123,18 @@ export const useLive = create<LiveState>((set, get) => ({
   remoteLatency: [],
   echoLatency: [],
   select: (id) => set({ selectedId: id }),
+  // Idempotente por rollId y ordenado por fecha: el cliente no confía en el orden de llegada (§7.11).
+  addRolls: (incoming) =>
+    set((s) => {
+      const byId = new Map(s.rolls.map((r) => [r.rollId, r]));
+      for (const r of incoming) byId.set(r.rollId, r);
+      const rolls = [...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 50);
+      return { rolls };
+    }),
+  setError: (lastError) => set({ lastError }),
   setConn: (conn, attempts) => set((s) => ({ conn, attempts: attempts ?? s.attempts })),
   init: (selfId, role) =>
-    set({ selfId, role, conn: 'IDLE', tokens: {}, sceneId: null, scene: null, scenes: [], members: [], selectedId: null, maxSeq: 0, bootId: null, attempts: 0, remoteLatency: [], echoLatency: [] }),
+    set({ selfId, role, conn: 'IDLE', tokens: {}, sceneId: null, scene: null, scenes: [], members: [], selectedId: null, rolls: [], lastError: null, maxSeq: 0, bootId: null, attempts: 0, remoteLatency: [], echoLatency: [] }),
   loadSnapshot: (snap) =>
     set((s) => {
       // Si el servidor se reinició, su contador de seq empezó de cero.
@@ -155,6 +180,14 @@ export const useLive = create<LiveState>((set, get) => ({
           if (get().role === 'master' && ev._ch && (ev._ch === 'public') !== cur.visible) return { maxSeq: s.maxSeq };
           const { [ev.tokenId]: _gone, ...rest } = s.tokens;
           return { maxSeq: s.maxSeq, tokens: rest, selectedId: s.selectedId === ev.tokenId ? null : s.selectedId };
+        }
+        case 'DICE_ROLLED': {
+          const roll = ev.roll as Roll | undefined;
+          if (!roll) return { maxSeq: s.maxSeq };
+          const byId = new Map(s.rolls.map((r) => [r.rollId, r]));
+          byId.set(roll.rollId, roll);
+          const rolls = [...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 50);
+          return { maxSeq: s.maxSeq, rolls };
         }
         case 'SCENE_ACTIVATED': {
           // El máster aplica solo la variante dm (trae todos los tokens); los demás, la pública (§5.1.2).

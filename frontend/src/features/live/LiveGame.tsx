@@ -3,6 +3,7 @@ import { GameClient } from '../../shared/realtime/gameClient';
 import { useLive } from '../../shared/stores/liveStore';
 import { LiveBoard } from './LiveBoard';
 import { LiveHud } from './LiveHud';
+import { DicePanel } from './DicePanel';
 import { ScenePanel } from './ScenePanel';
 import { TokenPanel } from './TokenPanel';
 
@@ -21,6 +22,7 @@ export function LiveGame({ gameId, selfId }: { gameId: string; selfId: string })
       <LiveHud gameId={gameId} client={client} />
       <ScenePanel gameId={gameId} />
       <TokenPanel />
+      <DicePanel client={client} />
     </>
   );
 }

@@ -1,6 +1,6 @@
 import { Client, type IMessage, type StompSubscription } from '@stomp/stompjs';
 import { api, freshAccessToken } from '../api/http';
-import { useLive, type ServerEvent, type Snapshot } from '../stores/liveStore';
+import { useLive, type Roll, type ServerEvent, type Snapshot } from '../stores/liveStore';
 
 const BACKOFF_MS = [1000, 2000, 4000, 8000, 16000, 30000];
 const MAX_AUTO_ATTEMPTS = 5;
@@ -92,7 +92,13 @@ export class GameClient {
     };
     const channels = ['tokens', 'initiative', 'dice', 'scene', 'actors', 'presence', ...(role === 'master' ? ['dm'] : [])];
     this.subs = channels.map((c) => this.stomp!.subscribe(`${base}/${c}`, handler));
-    this.subs.push(this.stomp!.subscribe('/user/queue/errors', (m) => console.warn('[ws error]', m.body)));
+    // Colas personales: sin seq ni buffer. Las tiradas son idempotentes por rollId.
+    this.subs.push(this.stomp!.subscribe('/user/queue/errors', (m) => {
+      const e = JSON.parse(m.body) as { code: string; message: string };
+      useLive.getState().setError({ code: e.code, message: e.message });
+    }));
+    this.subs.push(this.stomp!.subscribe(`/user/queue/games/${this.gameId}/dice`, (m) =>
+      useLive.getState().apply(JSON.parse(m.body) as ServerEvent)));
 
     // Suscribirse ANTES del snapshot para no perder eventos de la ventana; se bufferean.
     live.setConn('SYNCING');
@@ -105,6 +111,8 @@ export class GameClient {
       this.buffer = [];
       this.failures = 0;
       useLive.getState().setConn('LIVE', 0);
+      // El historial de dados no va en el snapshot (§8.2): se pide aparte, ya filtrado por visibilidad.
+      void api<Roll[]>(`/games/${this.gameId}/dice?limit=50`).then((r) => useLive.getState().addRolls(r)).catch(() => {});
     } catch {
       this.degrade();
     }
@@ -169,6 +177,24 @@ export class GameClient {
   }
 
   // ---------- envío ----------
+
+  /** La tirada la hace el servidor; el cliente solo pide la expresión y la visibilidad (§6.3). */
+  sendRoll(expression: string, visibility: 'public' | 'private' | 'gm') {
+    if (useLive.getState().conn !== 'LIVE' || !this.stomp?.connected) return;
+    useLive.getState().setError(null);
+    this.stomp.publish({
+      destination: `/app/games/${this.gameId}/dice.roll`,
+      body: JSON.stringify({
+        protocolVersion: 1,
+        requestId: crypto.randomUUID(),
+        type: 'DICE_ROLL_REQUEST',
+        gameId: this.gameId,
+        expression,
+        visibility,
+      }),
+    });
+  }
+
 
   /** Solo en LIVE (contracts.md §8.4). Los intermedios se limitan a 20/s. */
   sendMove(sceneId: string, tokenId: string, x: number, y: number, end: boolean) {
