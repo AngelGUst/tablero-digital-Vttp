@@ -45,9 +45,12 @@ public class TokenService {
     private final SceneService scenes;
     private final GameEvents events;
     private final RateLimiter limiter;
+    private final com.tuorg.vtt.initiative.InitiativeService initiative;
     private final ConcurrentHashMap<UUID, State> cache = new ConcurrentHashMap<>();
 
-    public TokenService(JdbcClient jdbc, GameService games, SceneService scenes, GameEvents events, RateLimiter limiter) {
+    public TokenService(JdbcClient jdbc, GameService games, SceneService scenes, GameEvents events, RateLimiter limiter,
+                        com.tuorg.vtt.initiative.InitiativeService initiative) {
+        this.initiative = initiative;
         this.jdbc = jdbc;
         this.games = games;
         this.scenes = scenes;
@@ -106,6 +109,7 @@ public class TokenService {
             State s = cache.get(tokenId);
             if (s != null) { s.ownerId = after.ownerId(); s.locked = after.locked(); s.visible = after.visible(); }
 
+            if (before.visible() != after.visible()) initiative.republishIfTokenListed(gameId, tokenId, userId);
             String by = userId.toString();
             UUID scene = after.sceneId();
             if (before.visible() && !after.visible()) { // visible -> oculto (§7.6)
@@ -127,6 +131,7 @@ public class TokenService {
         UUID gameId = gameOfToken(tokenId, userId);
         events.withLock(gameId, () -> {
             TokenDto t = read(tokenId);
+            initiative.removeForToken(gameId, tokenId, userId); // antes del DELETE: la FK pondría token_id a NULL
             jdbc.sql("DELETE FROM vtt.tokens WHERE id = :t").param("t", tokenId).update();
             cache.remove(tokenId);
             events.publishAfterCommit(gameId, t.visible() ? "tokens" : "dm", "TOKEN_DELETED", t.sceneId(), userId.toString(),

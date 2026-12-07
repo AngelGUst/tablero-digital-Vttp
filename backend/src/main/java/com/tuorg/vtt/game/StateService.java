@@ -24,10 +24,12 @@ public class StateService {
     private final GameService games;
     private final TokenService tokens;
     private final GameEvents events;
+    private final com.tuorg.vtt.initiative.InitiativeService initiative;
     private final TransactionTemplate tx;
 
     public StateService(JdbcClient jdbc, GameService games, TokenService tokens, GameEvents events,
-                        PlatformTransactionManager txm) {
+                        PlatformTransactionManager txm, com.tuorg.vtt.initiative.InitiativeService initiative) {
+        this.initiative = initiative;
         this.jdbc = jdbc;
         this.games = games;
         this.tokens = tokens;
@@ -91,7 +93,7 @@ public class StateService {
             out.put("tokens", active == null ? List.of() : tokens.listForScene(active, master));
             out.put("actors", List.of());
             out.put("actorsFull", List.of());
-            out.put("initiative", null);
+            out.put("initiative", initiative.view(gameId, master));
             out.put("presence", List.of());
             return out;
         });

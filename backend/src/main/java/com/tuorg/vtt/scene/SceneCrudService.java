@@ -28,8 +28,11 @@ public class SceneCrudService {
     private final GameService games;
     private final TokenService tokens;
     private final GameEvents events;
+    private final com.tuorg.vtt.initiative.InitiativeService initiative;
 
-    public SceneCrudService(JdbcClient jdbc, GameService games, TokenService tokens, GameEvents events) {
+    public SceneCrudService(JdbcClient jdbc, GameService games, TokenService tokens, GameEvents events,
+                             com.tuorg.vtt.initiative.InitiativeService initiative) {
+        this.initiative = initiative;
         this.jdbc = jdbc;
         this.games = games;
         this.tokens = tokens;
@@ -79,6 +82,7 @@ public class SceneCrudService {
     public void delete(UUID sceneId, UUID userId) {
         UUID gameId = gameOf(sceneId, userId);
         requireMaster(gameId, userId);
+        initiative.removeForScene(gameId, sceneId, userId);
         UUID active = activeOf(gameId);
         UUID next = sceneId.equals(active)
                 ? jdbc.sql("SELECT id FROM vtt.scenes WHERE game_id = :g AND id <> :s ORDER BY sort_order, created_at LIMIT 1")
