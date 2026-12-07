@@ -22,7 +22,9 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     ResponseEntity<ProblemDetail> api(ApiException ex) {
-        return ResponseEntity.status(ex.status()).body(problem(ex.status(), ex.code(), ex.getMessage()));
+        var pd = problem(ex.status(), ex.code(), ex.getMessage());
+        ex.extra().forEach(pd::setProperty);
+        return ResponseEntity.status(ex.status()).body(pd);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

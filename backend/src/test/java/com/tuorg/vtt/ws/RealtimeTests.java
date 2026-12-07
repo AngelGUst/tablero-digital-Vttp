@@ -400,6 +400,52 @@ class RealtimeTests {
     }
 
     @Test
+    void actorOwnerMovesLinkedTokenAndActorEventsFollowAudience() throws Exception {
+        Fixture f = game();
+        BlockingQueue<Object> errs = new LinkedBlockingQueue<>();
+        StompSession master = connect(f.master().token(), "1", errs), player = connect(f.player().token(), "1", errs);
+        BlockingQueue<Map<String, Object>> pubActors = subscribe(player, "/topic/games/" + f.gameId() + "/actors");
+        BlockingQueue<Map<String, Object>> dm = subscribe(master, "/topic/games/" + f.gameId() + "/dm");
+        BlockingQueue<Map<String, Object>> errors = subscribe(player, "/user/queue/errors");
+        BlockingQueue<Map<String, Object>> pubTokens = subscribe(player, "/topic/games/" + f.gameId() + "/tokens");
+        pause();
+
+        String actorId = rest(post("/api/v1/games/" + f.gameId() + "/actors"), f.master(),
+                "{\"type\":\"pc\",\"name\":\"Aria\",\"ownerId\":\"%s\",\"data\":{\"hp\":{\"current\":9,\"max\":9,\"temp\":0},\"ac\":14,\"notes\":\"privado\"}}"
+                        .formatted(f.player().id())).get("id").asString();
+
+        // Variante pública: solo resumen. Variante dm: resumen y ficha completa.
+        Map<String, Object> pub = next(pubActors);
+        assertThat(pub.get("type")).isEqualTo("ACTOR_UPDATED");
+        assertThat(pub.get("audience")).isEqualTo("public");
+        assertThat(pub).doesNotContainKey("full");
+        assertThat(pub.toString()).doesNotContain("privado");
+        Map<String, Object> dmEv = next(dm);
+        while (!"ACTOR_UPDATED".equals(dmEv.get("type"))) dmEv = next(dm);
+        assertThat(dmEv.get("audience")).isEqualTo("dm");
+        assertThat(dmEv).containsKey("full");
+
+        // El dueño de la ficha mueve un token vinculado aunque el token no tenga dueño propio.
+        String tokenId = token(f, "Aria", true, null);
+        assertThat(next(pubTokens).get("type")).isEqualTo("TOKEN_CREATED");
+        move(player, f, tokenId, 5, 5, false);
+        assertThat(next(errors).get("code")).isEqualTo("NOT_OWNER");
+        rest(patch("/api/v1/tokens/" + tokenId), f.master(), "{\"actorId\":\"%s\"}".formatted(actorId));
+        assertThat(next(pubTokens).get("type")).isEqualTo("TOKEN_UPDATED");
+        move(player, f, tokenId, 70, 70, false);
+        assertThat(next(pubTokens).get("type")).isEqualTo("TOKEN_MOVED");
+
+        // Al borrar la ficha, el vínculo se pierde y el permiso también (caché invalidada).
+        rest(delete("/api/v1/actors/" + actorId), f.master(), null);
+        assertThat(next(pubActors).get("type")).isEqualTo("ACTOR_DELETED");
+        assertThat(next(pubTokens).get("type")).isEqualTo("TOKEN_UPDATED");
+        move(player, f, tokenId, 140, 140, false);
+        assertThat(next(errors).get("code")).isEqualTo("NOT_OWNER");
+        master.disconnect();
+        player.disconnect();
+    }
+
+    @Test
     void stateOfForeignGameIs404() throws Exception {
         Fixture f = game();
         User stranger = newUser();

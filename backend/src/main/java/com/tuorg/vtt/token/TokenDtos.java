@@ -31,7 +31,9 @@ public final class TokenDtos {
             Boolean visible,
             Boolean locked,
             UUID ownerId,
-            Boolean clearOwner) {}
+            Boolean clearOwner,
+            UUID actorId,
+            Boolean clearActor) {}
 
     /** Petición de movimiento por WebSocket (contracts.md §6.1). */
     public record MoveRequest(Integer protocolVersion, String requestId, String type, UUID gameId, UUID sceneId,

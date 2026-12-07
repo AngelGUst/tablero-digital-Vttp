@@ -33,7 +33,7 @@ import com.tuorg.vtt.ws.WsException;
 public class TokenService {
 
     private static final class State {
-        UUID id, gameId, sceneId, ownerId;
+        UUID id, gameId, sceneId, ownerId, actorId, actorOwnerId;
         boolean locked, visible;
         double x, y, rotation;
         long version;
@@ -103,11 +103,23 @@ public class TokenService {
             if (req.color() != null) col(tokenId, "color", req.color());
             if (req.visible() != null) col(tokenId, "visible", req.visible());
             if (req.locked() != null) col(tokenId, "locked", req.locked());
+            if (req.actorId() != null) {
+                if (jdbc.sql("SELECT count(*) FROM vtt.actors WHERE id = :a AND game_id = :g").param("a", req.actorId())
+                        .param("g", gameId).query(Long.class).single() == 0) {
+                    throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "La ficha no existe en esta partida.");
+                }
+                col(tokenId, "actor_id", req.actorId());
+            } else if (Boolean.TRUE.equals(req.clearActor())) col(tokenId, "actor_id", null);
             if (req.ownerId() != null) col(tokenId, "owner_id", req.ownerId());
             else if (Boolean.TRUE.equals(req.clearOwner())) col(tokenId, "owner_id", null);
             TokenDto after = read(tokenId);
             State s = cache.get(tokenId);
-            if (s != null) { s.ownerId = after.ownerId(); s.locked = after.locked(); s.visible = after.visible(); }
+            if (s != null) {
+                s.ownerId = after.ownerId(); s.locked = after.locked(); s.visible = after.visible();
+                s.actorId = after.actorId();
+                s.actorOwnerId = after.actorId() == null ? null : jdbc.sql("SELECT owner_id FROM vtt.actors WHERE id = :a")
+                        .param("a", after.actorId()).query((rs, n) -> rs.getObject("owner_id", UUID.class)).list().getFirst();
+            }
 
             if (before.visible() != after.visible()) initiative.republishIfTokenListed(gameId, tokenId, userId);
             String by = userId.toString();
@@ -138,6 +150,21 @@ public class TokenService {
                     null, Map.of("tokenId", tokenId));
             return null;
         });
+    }
+
+    /** Una ficha cambió de dueño o se borró: se actualiza el permiso de movimiento de sus tokens en caché. */
+    public void actorChanged(UUID actorId, UUID newOwnerId, boolean deleted) {
+        cache.values().stream().filter(s -> actorId.equals(s.actorId)).forEach(s -> {
+            s.actorOwnerId = deleted ? null : newOwnerId;
+            if (deleted) s.actorId = null;
+        });
+    }
+
+    /** Emite TOKEN_UPDATED con el estado actual (por el canal que corresponde a su visibilidad). */
+    public void republishUpdated(UUID gameId, UUID tokenId, UUID userId) {
+        TokenDto t = read(tokenId);
+        events.publishAfterCommit(gameId, t.visible() ? "tokens" : "dm", "TOKEN_UPDATED", t.sceneId(), userId.toString(),
+                t.version(), Map.of("token", t));
     }
 
     /** Partida del token, exigiendo ser su máster (un no miembro recibe 404). */
@@ -197,7 +224,8 @@ public class TokenService {
                 throw new WsException("TOKEN_NOT_FOUND", "Token no encontrado.");
             }
             if (!master) {
-                if (!userId.equals(s.ownerId)) throw new WsException("NOT_OWNER", "El token no es tuyo.");
+                // Propio = dueño del token o dueño de la ficha vinculada (plan §7).
+                if (!userId.equals(s.ownerId) && !userId.equals(s.actorOwnerId)) throw new WsException("NOT_OWNER", "El token no es tuyo.");
                 if (s.locked) throw new WsException("TOKEN_LOCKED", "El token está bloqueado por el máster.");
             }
             s.x = req.x();
@@ -243,8 +271,10 @@ public class TokenService {
         State cached = cache.get(tokenId);
         if (cached != null) return cached.gameId.equals(gameId) ? cached : null;
         State s = jdbc.sql("""
-                SELECT t.id, s.game_id, t.scene_id, t.owner_id, t.locked, t.visible, t.x, t.y, t.rotation, t.version
+                SELECT t.id, s.game_id, t.scene_id, t.owner_id, t.actor_id, a.owner_id AS actor_owner,
+                       t.locked, t.visible, t.x, t.y, t.rotation, t.version
                 FROM vtt.tokens t JOIN vtt.scenes s ON s.id = t.scene_id
+                LEFT JOIN vtt.actors a ON a.id = t.actor_id
                 WHERE t.id = :t AND s.game_id = :g
                 """).param("t", tokenId).param("g", gameId)
                 .query((rs, n) -> {
@@ -253,6 +283,8 @@ public class TokenService {
                     st.gameId = rs.getObject("game_id", UUID.class);
                     st.sceneId = rs.getObject("scene_id", UUID.class);
                     st.ownerId = rs.getObject("owner_id", UUID.class);
+                    st.actorId = rs.getObject("actor_id", UUID.class);
+                    st.actorOwnerId = rs.getObject("actor_owner", UUID.class);
                     st.locked = rs.getBoolean("locked");
                     st.visible = rs.getBoolean("visible");
                     st.x = rs.getDouble("x");
