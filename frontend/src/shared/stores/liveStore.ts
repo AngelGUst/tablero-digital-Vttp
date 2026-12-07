@@ -16,6 +16,17 @@ export interface LiveToken {
   version: number;
 }
 
+export interface SceneDto {
+  id: string;
+  name: string;
+  mapKey: string | null;
+  width: number;
+  height: number;
+  gridSize: number;
+  gridType: string;
+  sortOrder: number;
+}
+
 export interface ServerEvent {
   type: string;
   eventId: string;
@@ -35,6 +46,8 @@ export interface Snapshot {
   lastSeq: number;
   game: { id: string; name: string; role: string };
   activeSceneId: string | null;
+  scenes: SceneDto[];
+  scene: SceneDto | null;
   tokens: LiveToken[];
 }
 
@@ -43,6 +56,8 @@ interface LiveState {
   role: string;
   selfId: string;
   sceneId: string | null;
+  scene: SceneDto | null;
+  scenes: SceneDto[];
   tokens: Record<string, LiveToken>;
   maxSeq: number;
   bootId: string | null;
@@ -69,6 +84,8 @@ export const useLive = create<LiveState>((set, get) => ({
   role: 'player',
   selfId: '',
   sceneId: null,
+  scene: null,
+  scenes: [],
   tokens: {},
   maxSeq: 0,
   bootId: null,
@@ -77,7 +94,7 @@ export const useLive = create<LiveState>((set, get) => ({
   echoLatency: [],
   setConn: (conn, attempts) => set((s) => ({ conn, attempts: attempts ?? s.attempts })),
   init: (selfId, role) =>
-    set({ selfId, role, conn: 'IDLE', tokens: {}, sceneId: null, maxSeq: 0, bootId: null, attempts: 0, remoteLatency: [], echoLatency: [] }),
+    set({ selfId, role, conn: 'IDLE', tokens: {}, sceneId: null, scene: null, scenes: [], maxSeq: 0, bootId: null, attempts: 0, remoteLatency: [], echoLatency: [] }),
   loadSnapshot: (snap) =>
     set((s) => {
       // Si el servidor se reinició, su contador de seq empezó de cero.
@@ -86,6 +103,8 @@ export const useLive = create<LiveState>((set, get) => ({
         bootId: snap.serverBootId,
         maxSeq: rebooted ? snap.lastSeq : Math.max(s.maxSeq, snap.lastSeq),
         sceneId: snap.activeSceneId,
+        scene: snap.scene,
+        scenes: snap.scenes,
         role: snap.game.role,
         tokens: Object.fromEntries(snap.tokens.map((t) => [t.id, t])),
       };
@@ -115,6 +134,24 @@ export const useLive = create<LiveState>((set, get) => ({
           if (!ev.tokenId || !s.tokens[ev.tokenId]) return { maxSeq: s.maxSeq };
           const { [ev.tokenId]: _gone, ...rest } = s.tokens;
           return { maxSeq: s.maxSeq, tokens: rest };
+        }
+        case 'SCENE_ACTIVATED': {
+          // El máster aplica solo la variante dm (trae todos los tokens); los demás, la pública (§5.1.2).
+          const isMaster = get().role === 'master';
+          if ((ev.audience === 'dm') !== isMaster) return { maxSeq: s.maxSeq };
+          const scene = (ev.scene as SceneDto | null) ?? null;
+          dragging.clear(); // se cancela cualquier arrastre en curso
+          return {
+            maxSeq: s.maxSeq,
+            scene,
+            sceneId: scene?.id ?? null,
+            tokens: Object.fromEntries(((ev.tokens as LiveToken[]) ?? []).map((t) => [t.id, t])),
+          };
+        }
+        case 'SCENES_CHANGED': {
+          const scenes = (ev.scenes as SceneDto[]) ?? [];
+          const activeId = (ev.activeSceneId as string | null) ?? null;
+          return { maxSeq: s.maxSeq, scenes, scene: scenes.find((x) => x.id === activeId) ?? null };
         }
         default:
           return { maxSeq: s.maxSeq }; // contracts.md §7.17: ignorar tipos desconocidos

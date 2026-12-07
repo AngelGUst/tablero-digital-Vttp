@@ -3,13 +3,13 @@ import { Circle, Group, Text } from 'react-konva';
 import { dragging, useLive } from '../../shared/stores/liveStore';
 import type { GameClient } from '../../shared/realtime/gameClient';
 
-const GRID = 70;
 const FALLBACK = ['#c0392b', '#2980b9', '#27ae60', '#8e44ad', '#d35400', '#16a085'];
 const colorOf = (id: string, c: string | null) => c ?? FALLBACK[id.charCodeAt(0) % FALLBACK.length];
 
 // Selector granular: un movimiento remoto solo re-renderiza su token.
 export const LiveToken = memo(function LiveToken({ id, client }: { id: string; client: GameClient }) {
   const token = useLive((s) => s.tokens[id]);
+  const GRID = useLive((s) => s.scene?.gridSize ?? 70);
   const canMove = useLive((s) => {
     const t = s.tokens[id];
     return !!t && s.conn === 'LIVE' && (s.role === 'master' || (t.ownerId === s.selfId && !t.locked));

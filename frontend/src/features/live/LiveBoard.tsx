@@ -4,7 +4,7 @@ import type Konva from 'konva';
 import { useShallow } from 'zustand/react/shallow';
 import { useLive } from '../../shared/stores/liveStore';
 import type { GameClient } from '../../shared/realtime/gameClient';
-import { MapAndGrid } from '../board/Grid';
+import { SceneMap } from './SceneMap';
 import { LiveToken } from './LiveToken';
 
 const clamp = (v: number) => Math.min(3, Math.max(0.25, v));
@@ -35,7 +35,7 @@ export function LiveBoard({ client }: { client: GameClient }) {
   return (
     <Stage ref={stageRef} width={size.w} height={size.h} draggable onWheel={onWheel}>
       <Layer listening={false}>
-        <MapAndGrid />
+        <SceneMap />
       </Layer>
       <Layer>
         {ids.map((id) => (

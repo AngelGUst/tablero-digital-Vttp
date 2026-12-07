@@ -25,6 +25,7 @@ export function LiveHud({ gameId, client }: { gameId: string; client: GameClient
   const remote = useLive((s) => s.remoteLatency);
   const echo = useLive((s) => s.echoLatency);
   const count = useLive((s) => Object.keys(s.tokens).length);
+  const sceneName = useLive((s) => s.scene?.name ?? null);
   const [error, setError] = useState<string | null>(null);
   const btn = 'rounded bg-slate-700 px-3 py-2 text-sm font-medium hover:bg-slate-600';
 
@@ -45,7 +46,7 @@ export function LiveHud({ gameId, client }: { gameId: string; client: GameClient
     <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-3 pt-14">
       <div className="pointer-events-auto flex flex-wrap items-center gap-2 self-start rounded-lg bg-black/60 p-2">
         <span className={`rounded px-2 py-1 font-mono text-sm ${COLOR[conn] ?? 'bg-yellow-700'}`}>{conn}</span>
-        <span className="text-sm">{role} · {count} tokens · seq {maxSeq}</span>
+        <span className="text-sm">{role} · {sceneName ?? 'sin escena'} · {count} tokens · seq {maxSeq}</span>
         {conn === 'DEGRADED' && (
           <span className="text-sm text-red-300">
             Sin conexión (intento {attempts}).{' '}
