@@ -10,6 +10,8 @@ const colorOf = (id: string, c: string | null) => c ?? FALLBACK[id.charCodeAt(0)
 export const LiveToken = memo(function LiveToken({ id, client }: { id: string; client: GameClient }) {
   const token = useLive((s) => s.tokens[id]);
   const GRID = useLive((s) => s.scene?.gridSize ?? 70);
+  const selected = useLive((s) => s.selectedId === id);
+  const select = useLive((s) => s.select);
   const canMove = useLive((s) => {
     const t = s.tokens[id];
     return !!t && s.conn === 'LIVE' && (s.role === 'master' || (t.ownerId === s.selfId && !t.locked));
@@ -27,6 +29,8 @@ export const LiveToken = memo(function LiveToken({ id, client }: { id: string; c
       y={token.y}
       opacity={token.visible ? 1 : 0.5}
       draggable={canMove}
+      onClick={() => select(id)}
+      onTap={() => select(id)}
       onDragStart={(e) => {
         dragging.add(id);
         e.target.moveToTop();
@@ -41,7 +45,7 @@ export const LiveToken = memo(function LiveToken({ id, client }: { id: string; c
       }}
     >
       <Circle x={GRID / 2} y={GRID / 2} radius={GRID / 2 - 4} fill={colorOf(id, token.color)}
-        stroke={canMove ? '#fff' : '#888'} strokeWidth={3} perfectDrawEnabled={false} />
+        stroke={selected ? '#facc15' : canMove ? '#fff' : '#888'} strokeWidth={selected ? 5 : 3} perfectDrawEnabled={false} />
       <Text x={0} y={GRID / 2 - 8} width={GRID} align="center" text={token.name} fontSize={14}
         fontStyle="bold" fill="#fff" listening={false} />
     </Group>

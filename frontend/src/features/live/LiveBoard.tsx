@@ -33,7 +33,8 @@ export function LiveBoard({ client }: { client: GameClient }) {
   };
 
   return (
-    <Stage ref={stageRef} width={size.w} height={size.h} draggable onWheel={onWheel}>
+    <Stage ref={stageRef} width={size.w} height={size.h} draggable onWheel={onWheel}
+      onClick={(e) => { if (e.target === e.target.getStage()) useLive.getState().select(null); }}>
       <Layer listening={false}>
         <SceneMap />
       </Layer>

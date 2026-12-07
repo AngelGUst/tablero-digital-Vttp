@@ -85,7 +85,11 @@ export class GameClient {
     const live = useLive.getState();
     live.setConn('SUBSCRIBING');
     const base = `/topic/games/${this.gameId}`;
-    const handler = (m: IMessage) => this.onEvent(JSON.parse(m.body) as ServerEvent);
+    const handler = (m: IMessage) => {
+      const ev = JSON.parse(m.body) as ServerEvent;
+      ev._ch = m.headers.destination?.endsWith('/dm') ? 'dm' : 'public';
+      this.onEvent(ev);
+    };
     const channels = ['tokens', 'initiative', 'dice', 'scene', 'actors', 'presence', ...(role === 'master' ? ['dm'] : [])];
     this.subs = channels.map((c) => this.stomp!.subscribe(`${base}/${c}`, handler));
     this.subs.push(this.stomp!.subscribe('/user/queue/errors', (m) => console.warn('[ws error]', m.body)));

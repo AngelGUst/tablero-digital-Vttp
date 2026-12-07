@@ -4,6 +4,7 @@ import { useLive } from '../../shared/stores/liveStore';
 import { LiveBoard } from './LiveBoard';
 import { LiveHud } from './LiveHud';
 import { ScenePanel } from './ScenePanel';
+import { TokenPanel } from './TokenPanel';
 
 export function LiveGame({ gameId, selfId }: { gameId: string; selfId: string }) {
   const client = useMemo(() => new GameClient(gameId), [gameId]);
@@ -19,6 +20,7 @@ export function LiveGame({ gameId, selfId }: { gameId: string; selfId: string })
       <LiveBoard client={client} />
       <LiveHud gameId={gameId} client={client} />
       <ScenePanel gameId={gameId} />
+      <TokenPanel />
     </>
   );
 }

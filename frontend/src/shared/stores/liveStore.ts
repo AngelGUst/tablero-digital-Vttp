@@ -27,6 +27,12 @@ export interface SceneDto {
   sortOrder: number;
 }
 
+export interface Member {
+  userId: string;
+  displayName: string;
+  role: string;
+}
+
 export interface ServerEvent {
   type: string;
   eventId: string;
@@ -38,6 +44,8 @@ export interface ServerEvent {
   x?: number;
   y?: number;
   token?: LiveToken;
+  /** Canal por el que llegó (lo pone el cliente): el máster recibe tokens por dos canales. */
+  _ch?: 'public' | 'dm';
   [k: string]: unknown;
 }
 
@@ -48,6 +56,7 @@ export interface Snapshot {
   activeSceneId: string | null;
   scenes: SceneDto[];
   scene: SceneDto | null;
+  members: Member[];
   tokens: LiveToken[];
 }
 
@@ -58,6 +67,8 @@ interface LiveState {
   sceneId: string | null;
   scene: SceneDto | null;
   scenes: SceneDto[];
+  members: Member[];
+  selectedId: string | null;
   tokens: Record<string, LiveToken>;
   maxSeq: number;
   bootId: string | null;
@@ -65,6 +76,7 @@ interface LiveState {
   /** Latencias en ms: remota = ahora - ts del servidor; eco = ida y vuelta de mi propio movimiento. */
   remoteLatency: number[];
   echoLatency: number[];
+  select: (id: string | null) => void;
   setConn: (c: ConnState, attempts?: number) => void;
   init: (selfId: string, role: string) => void;
   loadSnapshot: (s: Snapshot) => void;
@@ -86,15 +98,18 @@ export const useLive = create<LiveState>((set, get) => ({
   sceneId: null,
   scene: null,
   scenes: [],
+  members: [],
+  selectedId: null,
   tokens: {},
   maxSeq: 0,
   bootId: null,
   attempts: 0,
   remoteLatency: [],
   echoLatency: [],
+  select: (id) => set({ selectedId: id }),
   setConn: (conn, attempts) => set((s) => ({ conn, attempts: attempts ?? s.attempts })),
   init: (selfId, role) =>
-    set({ selfId, role, conn: 'IDLE', tokens: {}, sceneId: null, scene: null, scenes: [], maxSeq: 0, bootId: null, attempts: 0, remoteLatency: [], echoLatency: [] }),
+    set({ selfId, role, conn: 'IDLE', tokens: {}, sceneId: null, scene: null, scenes: [], members: [], selectedId: null, maxSeq: 0, bootId: null, attempts: 0, remoteLatency: [], echoLatency: [] }),
   loadSnapshot: (snap) =>
     set((s) => {
       // Si el servidor se reinició, su contador de seq empezó de cero.
@@ -105,6 +120,7 @@ export const useLive = create<LiveState>((set, get) => ({
         sceneId: snap.activeSceneId,
         scene: snap.scene,
         scenes: snap.scenes,
+        members: snap.members,
         role: snap.game.role,
         tokens: Object.fromEntries(snap.tokens.map((t) => [t.id, t])),
       };
@@ -131,9 +147,14 @@ export const useLive = create<LiveState>((set, get) => ({
           return { maxSeq: s.maxSeq, tokens: { ...s.tokens, [t.id]: t } };
         }
         case 'TOKEN_DELETED': {
-          if (!ev.tokenId || !s.tokens[ev.tokenId]) return { maxSeq: s.maxSeq };
+          const cur = ev.tokenId ? s.tokens[ev.tokenId] : undefined;
+          if (!ev.tokenId || !cur) return { maxSeq: s.maxSeq };
+          // El máster mantiene la unión de tokens públicos y ocultos, y recibe cada transición por dos canales
+          // sin orden garantizado (§7.6): un DELETED del canal público solo borra un token visible, y uno del dm,
+          // solo un token oculto. Así el orden de llegada no importa.
+          if (get().role === 'master' && ev._ch && (ev._ch === 'public') !== cur.visible) return { maxSeq: s.maxSeq };
           const { [ev.tokenId]: _gone, ...rest } = s.tokens;
-          return { maxSeq: s.maxSeq, tokens: rest };
+          return { maxSeq: s.maxSeq, tokens: rest, selectedId: s.selectedId === ev.tokenId ? null : s.selectedId };
         }
         case 'SCENE_ACTIVATED': {
           // El máster aplica solo la variante dm (trae todos los tokens); los demás, la pública (§5.1.2).
