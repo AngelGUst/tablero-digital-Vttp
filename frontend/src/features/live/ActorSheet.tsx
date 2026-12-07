@@ -77,6 +77,17 @@ export function ActorSheet({ actorId, client }: { actorId: string; client: GameC
     }
   }
 
+  async function changeOwner(ownerId: string) {
+    setError(null);
+    try {
+      const updated = await api<ActorFull>(`/actors/${live.id}`, { method: 'PATCH', body: JSON.stringify({ version: live.version, ownerId }) });
+      setActorFull(updated);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409 && e.body?.current) setConflict(e.body.current as ActorFull);
+      else setError([e instanceof ApiError ? e.message : 'No se pudo conectar con el servidor.']);
+    }
+  }
+
   const rollAbility = (_label: string, value: number) =>
     client.sendRoll(`d20${value >= 0 ? '+' : '-'}${Math.abs(value)}`, 'public', live.id);
 
@@ -95,7 +106,17 @@ export function ActorSheet({ actorId, client }: { actorId: string; client: GameC
             <label>Nivel<input type="number" className={input} {...num('level')} />{err(errors.level?.message)}</label>
             <label>Trasfondo<input className={input} {...register('background')} /></label>
             <label>Alineamiento<input className={input} {...register('alignment')} /></label>
-            <p className="self-end text-xs text-white/50">Dueño: {owner?.displayName ?? '—'}</p>
+            <div className="self-end text-xs text-white/60">
+              Dueño
+              {role === 'master' ? (
+                <select className={input} value={live.ownerId ?? ''} disabled={isDirty}
+                  title={isDirty ? 'Guarda los cambios antes de cambiar el dueño' : undefined}
+                  onChange={(e) => e.target.value && void changeOwner(e.target.value)}>
+                  <option value="">{owner ? '—' : 'Sin dueño'}</option>
+                  {members.filter((m) => m.role !== 'spectator').map((m) => <option key={m.userId} value={m.userId}>{m.displayName}</option>)}
+                </select>
+              ) : <div className="text-sm text-white">{owner?.displayName ?? '—'}</div>}
+            </div>
           </div>
 
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
