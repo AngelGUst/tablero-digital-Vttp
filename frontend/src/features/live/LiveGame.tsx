@@ -7,6 +7,7 @@ import { ActorSheet } from './ActorSheet';
 import { ActorsPanel } from './ActorsPanel';
 import { DicePanel } from './DicePanel';
 import { InitiativePanel } from './InitiativePanel';
+import { QuickSheet } from './QuickSheet';
 import { ScenePanel } from './ScenePanel';
 import { TokenPanel } from './TokenPanel';
 
@@ -31,6 +32,7 @@ export function LiveGame({ gameId, selfId }: { gameId: string; selfId: string })
       <TokenPanel />
       <DicePanel client={client} />
       <InitiativePanel gameId={gameId} />
+      <QuickSheet client={client} onOpenSheet={(id) => useLive.getState().openActor(id)} />
       {openActorId && <ActorSheet key={openActorId} actorId={openActorId} client={client} />}
     </>
   );
