@@ -446,6 +446,37 @@ class RealtimeTests {
     }
 
     @Test
+    void presenceCountsUsersNotTabs() throws Exception {
+        Fixture f = game();
+        String topic = "/topic/games/" + f.gameId() + "/presence";
+        StompSession master = connect(f.master().token(), "1", new LinkedBlockingQueue<>());
+        BlockingQueue<Map<String, Object>> seen = subscribe(master, topic);
+        pause();
+        seen.clear(); // el alta del propio máster
+
+        StompSession tab1 = connect(f.player().token(), "1", new LinkedBlockingQueue<>());
+        subscribe(tab1, topic);
+        Map<String, Object> joined = next(seen);
+        assertThat(joined.get("type")).isEqualTo("PRESENCE_JOINED");
+        assertThat(((Map<?, ?>) joined.get("member")).get("userId")).isEqualTo(f.player().id());
+
+        StompSession tab2 = connect(f.player().token(), "1", new LinkedBlockingQueue<>());
+        subscribe(tab2, topic);
+        pause();
+        tab1.disconnect();
+        pause();
+        assertThat(seen).as("con una pestaña abierta sigue presente").isEmpty();
+        JsonNode state = rest(get("/api/v1/games/" + f.gameId() + "/state"), f.master(), null);
+        assertThat(state.get("presence").size()).isEqualTo(2);
+
+        tab2.disconnect();
+        Map<String, Object> left = next(seen);
+        assertThat(left.get("type")).isEqualTo("PRESENCE_LEFT");
+        assertThat(left.get("userId")).isEqualTo(f.player().id());
+        master.disconnect();
+    }
+
+    @Test
     void stateOfForeignGameIs404() throws Exception {
         Fixture f = game();
         User stranger = newUser();

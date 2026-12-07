@@ -112,6 +112,7 @@ export interface Snapshot {
   actors: ActorSummary[];
   actorsFull: ActorFull[];
   tokens: LiveToken[];
+  presence: Member[];
 }
 
 interface LiveState {
@@ -122,6 +123,8 @@ interface LiveState {
   scene: SceneDto | null;
   scenes: SceneDto[];
   members: Member[];
+  /** userId → conectado ahora (no se persiste; contracts.md §9). */
+  online: Record<string, true>;
   selectedId: string | null;
   initiative: Initiative | null;
   actors: Record<string, ActorSummary>;
@@ -163,6 +166,7 @@ export const useLive = create<LiveState>((set, get) => ({
   scene: null,
   scenes: [],
   members: [],
+  online: {},
   selectedId: null,
   initiative: null,
   actors: {},
@@ -195,7 +199,7 @@ export const useLive = create<LiveState>((set, get) => ({
   setError: (lastError) => set({ lastError }),
   setConn: (conn, attempts) => set((s) => ({ conn, attempts: attempts ?? s.attempts })),
   init: (selfId, role) =>
-    set({ selfId, role, conn: 'IDLE', tokens: {}, sceneId: null, scene: null, scenes: [], members: [], selectedId: null, initiative: null, actors: {}, actorsFull: {}, openActorId: null, rolls: [], lastError: null, maxSeq: 0, bootId: null, attempts: 0, remoteLatency: [], echoLatency: [] }),
+    set({ selfId, role, conn: 'IDLE', tokens: {}, sceneId: null, scene: null, scenes: [], members: [], online: {}, selectedId: null, initiative: null, actors: {}, actorsFull: {}, openActorId: null, rolls: [], lastError: null, maxSeq: 0, bootId: null, attempts: 0, remoteLatency: [], echoLatency: [] }),
   loadSnapshot: (snap) =>
     set((s) => {
       // Si el servidor se reinició, su contador de seq empezó de cero.
@@ -207,6 +211,7 @@ export const useLive = create<LiveState>((set, get) => ({
         scene: snap.scene,
         scenes: snap.scenes,
         members: snap.members,
+        online: Object.fromEntries(snap.presence.map((m) => [m.userId, true as const])),
         initiative: snap.initiative,
         actors: Object.fromEntries(snap.actors.map((a) => [a.id, a])),
         actorsFull: Object.fromEntries(snap.actorsFull.map((a) => [a.id, a])),
@@ -218,6 +223,17 @@ export const useLive = create<LiveState>((set, get) => ({
     set((s) => {
       if (typeof ev.seq === 'number' && ev.seq > s.maxSeq) s = { ...s, maxSeq: ev.seq };
       switch (ev.type) {
+        case 'PRESENCE_JOINED': {
+          const m = ev.member as Member | undefined;
+          if (!m) return { maxSeq: s.maxSeq };
+          // Quien se unió a la partida después del snapshot aún no está en la lista de miembros.
+          const members = s.members.some((x) => x.userId === m.userId) ? s.members : [...s.members, m];
+          return { maxSeq: s.maxSeq, members, online: { ...s.online, [m.userId]: true } };
+        }
+        case 'PRESENCE_LEFT': {
+          const { [ev.userId as string]: _off, ...online } = s.online;
+          return { maxSeq: s.maxSeq, online };
+        }
         case 'TOKEN_MOVED':
         case 'TOKEN_MOVE_END': {
           const t = ev.tokenId ? s.tokens[ev.tokenId] : undefined;

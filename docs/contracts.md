@@ -982,7 +982,7 @@ Reglas:
 
 - Una sesión se considera presente en una partida cuando se suscribe a cualquiera de sus topics.
 - El servidor mantiene `sessionId → { userId, games }` y `(gameId, userId) → sesiones`.
-- `PRESENCE_STATE` se envía solo a la sesión que acaba de suscribirse.
+- El estado inicial viaja en el campo `presence` del snapshot (el cliente se suscribe antes de pedirlo, así que no se pierden altas ni bajas). `PRESENCE_STATE` no se emite en la v1.
 - `PRESENCE_JOINED` se emite cuando el contador del usuario pasa de 0 a 1; `PRESENCE_LEFT` cuando vuelve a 0.
 - `sessions` refleja pestañas/dispositivos; no es un booleano.
 - Al expulsar o borrar la partida, se eliminan las sesiones y se emite `PRESENCE_LEFT` si corresponde.

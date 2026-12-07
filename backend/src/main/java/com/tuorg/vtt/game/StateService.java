@@ -16,7 +16,7 @@ import com.tuorg.vtt.game.GameDtos.GameDto;
 import com.tuorg.vtt.token.TokenService;
 import com.tuorg.vtt.ws.GameEvents;
 
-/** Snapshot de sincronización (contracts.md §8.2). Fase de esqueleto: sin actores, iniciativa ni presencia reales. */
+/** Snapshot de sincronización (contracts.md §8.2).  */
 @Service
 public class StateService {
 
@@ -27,10 +27,12 @@ public class StateService {
     private final com.tuorg.vtt.initiative.InitiativeService initiative;
     private final com.tuorg.vtt.actor.ActorService actorService;
     private final TransactionTemplate tx;
+    private final com.tuorg.vtt.ws.PresenceService presence;
 
     public StateService(JdbcClient jdbc, GameService games, TokenService tokens, GameEvents events,
                         PlatformTransactionManager txm, com.tuorg.vtt.initiative.InitiativeService initiative,
-                        com.tuorg.vtt.actor.ActorService actorService) {
+                        com.tuorg.vtt.actor.ActorService actorService, com.tuorg.vtt.ws.PresenceService presence) {
+        this.presence = presence;
         this.actorService = actorService;
         this.initiative = initiative;
         this.jdbc = jdbc;
@@ -98,7 +100,7 @@ public class StateService {
             out.put("actors", actors.actors());
             out.put("actorsFull", actors.actorsFull());
             out.put("initiative", initiative.view(gameId, master));
-            out.put("presence", List.of());
+            out.put("presence", presence.list(gameId));
             return out;
         });
     }

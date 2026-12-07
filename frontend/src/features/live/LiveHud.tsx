@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api, ApiError } from '../../shared/api/http';
 import type { GameClient } from '../../shared/realtime/gameClient';
 import { percentile, useLive } from '../../shared/stores/liveStore';
+import { PresenceBadge } from './PresenceBadge';
 
 const COLOR: Record<string, string> = {
   LIVE: 'bg-green-700', DEGRADED: 'bg-red-700', IDLE: 'bg-slate-600', CLOSED: 'bg-slate-600',
@@ -47,6 +48,7 @@ export function LiveHud({ gameId, client }: { gameId: string; client: GameClient
       <div className="pointer-events-auto flex flex-wrap items-center gap-2 self-start rounded-lg bg-black/60 p-2">
         <span className={`rounded px-2 py-1 font-mono text-sm ${COLOR[conn] ?? 'bg-yellow-700'}`}>{conn}</span>
         <span className="text-sm">{role} · {sceneName ?? 'sin escena'} · {count} tokens · seq {maxSeq}</span>
+        <PresenceBadge />
         {conn === 'DEGRADED' && (
           <span className="text-sm text-red-300">
             Sin conexión (intento {attempts}).{' '}
