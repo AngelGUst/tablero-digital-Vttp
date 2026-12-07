@@ -30,7 +30,7 @@ services:
     # sin ports: solo red interna (Caddy accede a :3902, el backend a :3900)
 
   backend:
-    image: ghcr.io/tuorg/vtt-backend:${TAG:?}
+    image: ghcr.io/${GHCR_OWNER:?}/vtt-backend:${TAG:?}
     restart: unless-stopped
     environment:
       SPRING_PROFILES_ACTIVE: prod
@@ -51,7 +51,7 @@ services:
     mem_limit: 1536m
 
   frontend:
-    image: ghcr.io/tuorg/vtt-frontend:${TAG:?}
+    image: ghcr.io/${GHCR_OWNER:?}/vtt-frontend:${TAG:?}
     restart: unless-stopped
 
   caddy:

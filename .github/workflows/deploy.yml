@@ -1,0 +1,36 @@
+name: Deploy
+# Manual: elige el tag (sha corto) de una imagen ya publicada por CI.
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'Tag de imagen (sha corto)', required: true }
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Instalar clave SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "${{ secrets.DEPLOY_HOST }}" >> ~/.ssh/known_hosts
+      - name: Desplegar (backup → pull → up → health; rollback si falla)
+        run: |
+          ssh "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" bash -s <<'REMOTE'
+          set -euo pipefail
+          cd /opt/vtt
+          PREV=$(grep '^TAG=' .env | cut -d= -f2)
+          ./infra/backup/backup.sh
+          sed -i "s/^TAG=.*/TAG=${{ inputs.tag }}/" .env
+          docker compose -f docker-compose.prod.yml --env-file .env pull
+          docker compose -f docker-compose.prod.yml --env-file .env up -d
+          for i in $(seq 1 30); do
+            if docker compose -f docker-compose.prod.yml --env-file .env ps backend | grep -q healthy; then echo "Health OK"; exit 0; fi
+            sleep 5
+          done
+          echo "Health falló: rollback a $PREV" >&2
+          sed -i "s/^TAG=.*/TAG=$PREV/" .env
+          docker compose -f docker-compose.prod.yml --env-file .env up -d
+          exit 1
+          REMOTE
