@@ -35,6 +35,22 @@ export function setSessionLostHandler(fn: () => void) {
   onSessionLost = fn;
 }
 
+/** Devuelve un access token con al menos 2 minutos de vida, renovándolo si hace falta (contracts.md §2.2). */
+export async function freshAccessToken(): Promise<string> {
+  const left = accessToken ? tokenSecondsLeft(accessToken) : 0;
+  if (left < 120) await refreshSession();
+  return accessToken!;
+}
+
+function tokenSecondsLeft(jwt: string): number {
+  try {
+    const payload = JSON.parse(atob(jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return payload.exp - Date.now() / 1000;
+  } catch {
+    return 0;
+  }
+}
+
 function csrfToken(): string {
   const m = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
   return m ? decodeURIComponent(m[1]) : '';

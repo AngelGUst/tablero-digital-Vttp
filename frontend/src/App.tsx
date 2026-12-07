@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AuthScreen } from './features/auth/AuthScreen';
-import { Board } from './features/board/Board';
-import { Hud } from './features/board/Hud';
+import { LiveGame } from './features/live/LiveGame';
 import { Lobby } from './features/lobby/Lobby';
 import { useAuth } from './shared/stores/authStore';
 
@@ -31,11 +30,9 @@ export function App() {
     );
   }
 
-  // El tablero sigue siendo el prototipo local; se conecta a la partida en la Fase 3.
   return (
     <div className="relative h-full w-full overflow-hidden touch-none">
-      <Board />
-      <Hud />
+      <LiveGame gameId={game.id} selfId={user!.id} />
       <button onClick={() => setGame(null)} className="absolute left-3 top-3 rounded bg-black/50 px-3 py-1 text-sm text-sky-400 hover:underline">
         ← {game.name}
       </button>
