@@ -322,6 +322,83 @@ class RealtimeTests {
         player.disconnect();
     }
 
+    private void roll(StompSession s, Fixture f, String expression, String visibility) {
+        s.send("/app/games/" + f.gameId() + "/dice.roll", Map.of("protocolVersion", 1, "requestId", UUID.randomUUID().toString(),
+                "type", "DICE_ROLL_REQUEST", "gameId", f.gameId(), "expression", expression, "visibility", visibility));
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> rollOf(Map<String, Object> ev) { return (Map<String, Object>) ev.get("roll"); }
+
+    @Test
+    void rollsAreMadeByTheServerAndRespectVisibility() throws Exception {
+        Fixture f = game();
+        User spectator = newUser();
+        String code = rest(get("/api/v1/games/" + f.gameId()), f.master(), null).get("inviteCode").asString();
+        rest(post("/api/v1/games/join"), spectator, "{\"inviteCode\":\"%s\",\"role\":\"spectator\"}".formatted(code));
+
+        BlockingQueue<Object> errs = new LinkedBlockingQueue<>();
+        StompSession master = connect(f.master().token(), "1", errs), player = connect(f.player().token(), "1", errs),
+                spec = connect(spectator.token(), "1", errs);
+        String pub = "/topic/games/" + f.gameId() + "/dice", priv = "/user/queue/games/" + f.gameId() + "/dice";
+        BlockingQueue<Map<String, Object>> mPub = subscribe(master, pub), pPub = subscribe(player, pub), sPub = subscribe(spec, pub);
+        BlockingQueue<Map<String, Object>> mPriv = subscribe(master, priv), pPriv = subscribe(player, priv);
+        BlockingQueue<Map<String, Object>> sErr = subscribe(spec, "/user/queue/errors"), pErr = subscribe(player, "/user/queue/errors");
+        pause();
+
+        // Pública: la ven todos, con seq, total correcto y el requestId de quien la pidió.
+        roll(player, f, "2d6+3", "public");
+        for (var q : List.of(mPub, pPub, sPub)) {
+            Map<String, Object> ev = next(q);
+            assertThat(ev.get("type")).isEqualTo("DICE_ROLLED");
+            assertThat(ev.get("seq")).isNotNull();
+            Map<String, Object> r = rollOf(ev);
+            @SuppressWarnings("unchecked") Map<String, Object> res = (Map<String, Object>) r.get("result");
+            assertThat(((Number) res.get("modifier")).intValue()).isEqualTo(3);
+            assertThat(((Number) res.get("total")).intValue()).isBetween(5, 15);
+            assertThat(r.get("userId")).isEqualTo(f.player().id());
+        }
+
+        // Privada: solo el emisor. El máster no la ve.
+        roll(player, f, "d20", "private");
+        Map<String, Object> mine = next(pPriv);
+        assertThat(mine.get("seq")).as("las colas de usuario no llevan seq").isNull();
+        assertThat(rollOf(mine).get("visibility")).isEqualTo("private");
+        assertThat(mPriv.poll(600, TimeUnit.MILLISECONDS)).isNull();
+        assertThat(pPub.poll(300, TimeUnit.MILLISECONDS)).isNull();
+
+        // gm: el emisor y el máster.
+        roll(player, f, "d8", "gm");
+        assertThat(rollOf(next(pPriv)).get("visibility")).isEqualTo("gm");
+        assertThat(rollOf(next(mPriv)).get("visibility")).isEqualTo("gm");
+
+        // Errores: expresión inválida, visibilidad inválida, espectador no puede tirar en privado.
+        roll(player, f, "2d6+1d8", "public");
+        assertThat(next(pErr).get("code")).isEqualTo("INVALID_EXPRESSION");
+        roll(player, f, "d20", "secreta");
+        assertThat(next(pErr).get("code")).isEqualTo("INVALID_VISIBILITY");
+        roll(spec, f, "d20", "private");
+        assertThat(next(sErr).get("code")).isEqualTo("FORBIDDEN");
+        roll(spec, f, "d20", "public"); // pero sí pública
+        assertThat(rollOf(next(mPub)).get("userId")).isEqualTo(spectator.id());
+
+        // Historial: cada uno ve lo suyo; el máster no ve la privada del jugador pero sí la gm.
+        JsonNode forPlayer = rest(get("/api/v1/games/" + f.gameId() + "/dice"), f.player(), null);
+        JsonNode forMaster = rest(get("/api/v1/games/" + f.gameId() + "/dice?limit=50"), f.master(), null);
+        assertThat(vis(forPlayer)).containsExactlyInAnyOrder("public", "private", "gm", "public");
+        assertThat(vis(forMaster)).containsExactlyInAnyOrder("public", "gm", "public");
+        assertThat(raw(get("/api/v1/games/" + f.gameId() + "/dice"), newUser(), null)).isEqualTo(404);
+        master.disconnect();
+        player.disconnect();
+        spec.disconnect();
+    }
+
+    private List<String> vis(JsonNode arr) {
+        java.util.ArrayList<String> out = new java.util.ArrayList<>();
+        arr.forEach(n -> out.add(n.get("visibility").asString()));
+        return out;
+    }
+
     @Test
     void stateOfForeignGameIs404() throws Exception {
         Fixture f = game();
