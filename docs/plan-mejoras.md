@@ -1,0 +1,64 @@
+# Plan de mejoras
+
+Selección y orden de las ideas de [ideas-tablero-virtual.md](ideas-tablero-virtual.md), [propuesta_diseno_evolucion_vtt.md](propuesta_diseno_evolucion_vtt.md) y [propuesta_diseno_funcionalidades_vtt.md](propuesta_diseno_funcionalidades_vtt.md).
+
+[PLAN-V2.md](../PLAN-V2.md), [contracts.md](contracts.md) y [permissions.md](permissions.md) siguen mandando: todo evento o endpoint nuevo se declara ahí antes de programarlo.
+
+**Ya existe** y no entra en el plan: historial de tiradas compartido, reconexión, presencia, diseño para pantallas pequeñas con zoom de dos dedos, confirmación al borrar tokens y deseleccionar con clic en el mapa.
+
+## Lote 1: arreglos rápidos (solo frontend)
+
+Programado y probado con el servidor real y dos navegadores (máster y jugador).
+
+- [x] Copiar el código de invitación y un enlace `/?codigo=XXXX` que rellena el formulario de unirse.
+- [x] Barra de PG en los tokens con ficha. Respeta `showMonsterHp`: si el servidor no manda los PG, no hay barra.
+- [x] Aro de color del dueño.
+- [x] Borde dorado en el token del turno actual.
+- [x] "Simular caída", latencias y `seq` solo con `?dev` en la URL.
+
+## Lote 2: tema visual "taberna a la luz de las velas"
+
+- [ ] Paleta de [ideas-tablero-virtual.md](ideas-tablero-virtual.md) como variables de Tailwind en `frontend/src/index.css`.
+- [ ] Sustituir los colores `slate` y `sky` sueltos por esas variables.
+- [ ] Tipografías Cinzel (títulos), Inter (interfaz) y JetBrains Mono (dados), **incluidas en el proyecto**: la CSP prevista (PLAN-V2 §8.3) bloquea Google Fonts.
+- [ ] Destacar el 20 y el 1 naturales en el registro de dados.
+
+Reglas: el oro solo marca lo importante; el morado es de lo que solo ve el máster.
+
+## Lote 3: tokens y combate
+
+| Tarea | Qué hay que tocar |
+|---|---|
+| Tamaños 2x2 y 3x3 | `width`/`height` ya están en la base: añadirlos a `PATCH /tokens/{id}` y dibujarlos |
+| Imagen en el token | `image_key` y la subida de tipo `token` ya existen: añadirlo al `PATCH` y dibujarlo |
+| Duplicar token | Endpoint o dos llamadas; ver decisión 1 |
+| Condiciones como iconos | Migración nueva en `tokens`, `PATCH` y dibujo; lista fija de condiciones 5e |
+| Tirar iniciativa al añadir | El servidor tira `1d20 + initiativeBonus` |
+| Ventaja y desventaja | Campo opcional en la petición de tirada; el servidor tira dos d20 |
+
+## Lote 4: regla y ping
+
+- [ ] Regla local, sin backend: arrastrar y ver casillas y pies (5 pies por casilla, la diagonal cuenta 1).
+- [ ] Compartir la regla y añadir ping: mensajes efímeros nuevos en `contracts.md`, sin guardar en base.
+
+## Lote 5: niebla de guerra manual
+
+- [ ] El máster revela u oculta casillas con un pincel.
+- [ ] Casillas reveladas guardadas por escena, con endpoint y evento nuevos; incluirlas en el snapshot.
+- [ ] Los cambios se envían como diferencias (límite de 64 KB por mensaje).
+
+## Después
+
+Chat (la tabla ya existe), espacios de conjuro, descanso corto y largo, tiradas de muerte, handouts.
+
+## Descartado por ahora
+
+- Iluminación dinámica, audio y otros sistemas como Pathfinder: fuera de alcance en PLAN-V2 §2.5.
+- Constructor de mapas (fase 7 del plan maestro), dados 3D e importar desde D&D Beyond.
+- Socket.IO, PixiJS, Fabric.js y Howler: ya hay STOMP y Konva.
+
+## Decisiones pendientes
+
+1. **PG de enemigos repetidos.** Los PG viven en la ficha: varios tokens con la misma ficha comparten vida. Propuesta: duplicar un token copia también la ficha. Alternativa: PG por token (más trabajo).
+2. **Secreto de la niebla.** Propuesta: máscara visual, y los enemigos se ocultan con "Visible para los jugadores". Un jugador podría ver lo tapado con las herramientas del navegador; habría que anotar la excepción en `permissions.md`, que pide filtrar en el servidor.
+3. **Sesión de prueba.** PLAN-V2 §12 pide jugar una sesión real antes de las herramientas de máster (lotes 4 y 5).
