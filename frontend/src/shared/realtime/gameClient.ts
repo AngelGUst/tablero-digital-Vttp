@@ -17,6 +17,8 @@ export class GameClient {
   private buffer: ServerEvent[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
   private closed = false;
+  /** Número del intento de conexión vigente: uno anterior que siga a medias se descarta. */
+  private attempt = 0;
   private failures = 0;
   private lastSentAt = new Map<string, number>();
   private lastThrottle = 0;
@@ -51,6 +53,7 @@ export class GameClient {
 
   private async connect() {
     if (this.closed) return;
+    const attempt = ++this.attempt;
     const live = useLive.getState();
     live.setConn('CONNECTING', this.failures);
     this.teardown();
@@ -60,6 +63,8 @@ export class GameClient {
       const token = await freshAccessToken();
       // El rol decide si se suscribe a /dm; hay que conocerlo antes de abrir el canal.
       const game = await api<{ role: string }>(`/games/${this.gameId}`);
+      // StrictMode (start/stop/start) o un reintento pueden haber lanzado otro intento mientras esperábamos.
+      if (this.closed || attempt !== this.attempt) return;
       useLive.setState({ role: game.role });
 
       const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -77,11 +82,12 @@ export class GameClient {
       this.stomp = client;
       client.activate();
     } catch {
-      this.degrade();
+      if (attempt === this.attempt) this.degrade();
     }
   }
 
   private async onConnected(role: string) {
+    const attempt = this.attempt;
     const live = useLive.getState();
     live.setConn('SUBSCRIBING');
     const base = `/topic/games/${this.gameId}`;
@@ -104,7 +110,7 @@ export class GameClient {
     live.setConn('SYNCING');
     try {
       const snapshot = await api<Snapshot>(`/games/${this.gameId}/state`);
-      if (this.closed) return;
+      if (this.closed || attempt !== this.attempt) return;
       useLive.getState().loadSnapshot(snapshot);
       this.buffer.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
       for (const ev of this.buffer) if ((ev.seq ?? 0) > snapshot.lastSeq) useLive.getState().apply(ev);
@@ -114,7 +120,7 @@ export class GameClient {
       // El historial de dados no va en el snapshot (§8.2): se pide aparte, ya filtrado por visibilidad.
       void api<Roll[]>(`/games/${this.gameId}/dice?limit=50`).then((r) => useLive.getState().addRolls(r)).catch(() => {});
     } catch {
-      this.degrade();
+      if (attempt === this.attempt) this.degrade();
     }
   }
 
