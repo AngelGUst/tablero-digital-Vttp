@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { api, ApiError } from '../../shared/api/http';
 import { useLive } from '../../shared/stores/liveStore';
 
-export function InitiativePanel({ gameId }: { gameId: string }) {
+export function InitiativePanel({ gameId, className = '' }: { gameId: string; className?: string }) {
   const role = useLive((s) => s.role);
   const init = useLive((s) => s.initiative);
   const selected = useLive((s) => (s.selectedId ? s.tokens[s.selectedId] : undefined));
@@ -48,7 +48,7 @@ export function InitiativePanel({ gameId }: { gameId: string }) {
   const btn = 'rounded bg-slate-700 px-2 py-1 text-xs hover:bg-slate-600 disabled:opacity-40';
 
   return (
-    <div className="pointer-events-auto absolute left-3 top-32 w-64 rounded-lg bg-black/60 p-2 text-sm">
+    <div className={`pointer-events-auto rounded-lg bg-black/60 p-2 text-sm ${className}`}>
       <button className="w-full text-left font-semibold" onClick={() => setOpen(!open)}>
         Iniciativa {init?.round ? `· Ronda ${init.round}` : ''} {open ? '▾' : '▸'}
       </button>

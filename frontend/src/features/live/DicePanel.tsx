@@ -16,7 +16,7 @@ function Detail({ r }: { r: Roll }) {
   );
 }
 
-export function DicePanel({ client }: { client: GameClient }) {
+export function DicePanel({ client, className = '' }: { client: GameClient; className?: string }) {
   const rolls = useLive((s) => s.rolls);
   const conn = useLive((s) => s.conn);
   const error = useLive((s) => s.lastError);
@@ -35,7 +35,7 @@ export function DicePanel({ client }: { client: GameClient }) {
   const btn = 'rounded bg-slate-700 px-2 py-1 text-xs font-medium hover:bg-slate-600 disabled:opacity-40';
 
   return (
-    <div className="pointer-events-auto absolute bottom-20 left-3 w-72 space-y-2 rounded-lg bg-black/60 p-2 text-sm">
+    <div className={`pointer-events-auto space-y-2 rounded-lg bg-black/60 p-2 text-sm ${className}`}>
       <div className="flex flex-wrap gap-1">
         {QUICK.map((d) => (
           <button key={d} disabled={!live} className={btn} onClick={() => client.sendRoll(d, visibility)}>{d}</button>

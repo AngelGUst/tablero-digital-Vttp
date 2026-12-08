@@ -7,7 +7,7 @@ import { ABILITIES, ABILITY_LABEL, SKILLS, mod, signed } from './actorSchema';
 type Tab = 'checks' | 'saves' | 'skills';
 
 /** Acceso rápido: tiradas y PG del personaje sin abrir la hoja completa (no tapa el mapa). */
-export function QuickSheet({ client, onOpenSheet }: { client: GameClient; onOpenSheet: (id: string) => void }) {
+export function QuickSheet({ client, onOpenSheet, docked = false }: { client: GameClient; onOpenSheet: (id: string) => void; docked?: boolean }) {
   const selfId = useLive((s) => s.selfId);
   const role = useLive((s) => s.role);
   const full = useLive((s) => s.actorsFull);
@@ -52,7 +52,7 @@ export function QuickSheet({ client, onOpenSheet }: { client: GameClient; onOpen
 
   const chip = 'rounded bg-slate-700 px-2 py-1 text-xs hover:bg-sky-700';
 
-  if (!open) {
+  if (!open && !docked) {
     return (
       <button className="pointer-events-auto absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-black/70 px-3 py-1 text-sm hover:bg-black/90"
         onClick={() => setOpen(true)}>
@@ -62,8 +62,8 @@ export function QuickSheet({ client, onOpenSheet }: { client: GameClient; onOpen
   }
 
   return (
-    <div className="pointer-events-auto absolute bottom-3 left-1/2 w-[min(34rem,calc(100%-34rem))] min-w-72 -translate-x-1/2 space-y-2 rounded-lg bg-black/75 p-2 text-sm">
-      <div className="flex items-center gap-2">
+    <div className={`pointer-events-auto space-y-2 rounded-lg bg-black/75 p-2 text-sm ${docked ? '' : 'absolute bottom-3 left-1/2 w-[min(34rem,calc(100%-34rem))] min-w-72 -translate-x-1/2'}`}>
+      <div className="flex flex-wrap items-center gap-2">
         {mine.length > 1 ? (
           <select className="min-w-0 flex-1 rounded bg-[#1d2029] px-1" value={actor.id} onChange={(e) => setChosen(e.target.value)}>
             {mine.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -79,7 +79,7 @@ export function QuickSheet({ client, onOpenSheet }: { client: GameClient; onOpen
           </span>
         )}
         <button className={chip} title="Abrir la hoja completa" onClick={() => onOpenSheet(actor.id)}>Hoja</button>
-        <button className={chip} aria-label="Minimizar" onClick={() => setOpen(false)}>▾</button>
+        {!docked && <button className={chip} aria-label="Minimizar" onClick={() => setOpen(false)}>▾</button>}
       </div>
 
       <div className="flex gap-1">

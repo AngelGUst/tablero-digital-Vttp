@@ -18,7 +18,7 @@ function Stats({ label, v }: { label: string; v: number[] }) {
   );
 }
 
-export function LiveHud({ gameId, client }: { gameId: string; client: GameClient }) {
+export function LiveHud({ gameId, client, compact }: { gameId: string; client: GameClient; compact: boolean }) {
   const conn = useLive((s) => s.conn);
   const role = useLive((s) => s.role);
   const attempts = useLive((s) => s.attempts);
@@ -47,7 +47,7 @@ export function LiveHud({ gameId, client }: { gameId: string; client: GameClient
     <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-3 pt-14">
       <div className="pointer-events-auto flex flex-wrap items-center gap-2 self-start rounded-lg bg-black/60 p-2">
         <span className={`rounded px-2 py-1 font-mono text-sm ${COLOR[conn] ?? 'bg-yellow-700'}`}>{conn}</span>
-        <span className="text-sm">{role} · {sceneName ?? 'sin escena'} · {count} tokens · seq {maxSeq}</span>
+        <span className="text-sm">{compact ? sceneName ?? 'sin escena' : `${role} · ${sceneName ?? 'sin escena'} · ${count} tokens · seq ${maxSeq}`}</span>
         <PresenceBadge />
         {conn === 'DEGRADED' && (
           <span className="text-sm text-red-300">
@@ -56,13 +56,15 @@ export function LiveHud({ gameId, client }: { gameId: string; client: GameClient
           </span>
         )}
         {role === 'master' && <button className={btn} onClick={() => void addToken()}>+ Token</button>}
-        <button className={btn} onClick={() => client.simulateDrop()}>Simular caída</button>
+        {!compact && <button className={btn} onClick={() => client.simulateDrop()}>Simular caída</button>}
       </div>
       {error && <p className="pointer-events-auto self-start rounded bg-black/70 px-2 py-1 text-sm text-red-400">{error}</p>}
-      <div className="pointer-events-auto self-start rounded-lg bg-black/60 p-2 text-xs">
-        <Stats label="Remoto (otro → yo)" v={remote} />
-        <Stats label="Eco (yo → servidor → yo)" v={echo} />
-      </div>
+      {!compact && (
+        <div className="pointer-events-auto self-start rounded-lg bg-black/60 p-2 text-xs">
+          <Stats label="Remoto (otro → yo)" v={remote} />
+          <Stats label="Eco (yo → servidor → yo)" v={echo} />
+        </div>
+      )}
     </div>
   );
 }

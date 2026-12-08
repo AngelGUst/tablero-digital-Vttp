@@ -3,7 +3,7 @@ import { api, ApiError } from '../../shared/api/http';
 import { useLive } from '../../shared/stores/liveStore';
 
 /** Ficha del token seleccionado: dueño, bloqueo, visibilidad y borrado (solo máster). */
-export function TokenPanel() {
+export function TokenPanel({ className = '' }: { className?: string }) {
   const role = useLive((s) => s.role);
   const token = useLive((s) => (s.selectedId ? s.tokens[s.selectedId] : undefined));
   const members = useLive((s) => s.members);
@@ -35,7 +35,7 @@ export function TokenPanel() {
   const field = 'w-full rounded bg-[#1d2029] px-2 py-1 outline-none';
 
   return (
-    <div className="pointer-events-auto absolute bottom-3 right-3 w-64 space-y-2 rounded-lg bg-black/70 p-3 text-sm">
+    <div className={`pointer-events-auto space-y-2 rounded-lg bg-black/70 p-3 text-sm ${className}`}>
       <div className="font-semibold">Token</div>
       <input key={token.id + token.name} defaultValue={token.name} maxLength={200} className={field}
         onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== token.name) void patch({ name: v }); }} />

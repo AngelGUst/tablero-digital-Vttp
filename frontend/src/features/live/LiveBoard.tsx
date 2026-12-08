@@ -32,8 +32,29 @@ export function LiveBoard({ client }: { client: GameClient }) {
     stage.position({ x: p.x - o.x * next, y: p.y - o.y * next });
   };
 
+  // Zoom con dos dedos: escala según la distancia y mantiene fijo el punto medio.
+  const pinch = useRef<{ dist: number; x: number; y: number } | null>(null);
+  const onTouchMove = (e: Konva.KonvaEventObject<TouchEvent>) => {
+    const [a, b] = [e.evt.touches[0], e.evt.touches[1]];
+    if (!a || !b) return;
+    e.evt.preventDefault();
+    const stage = stageRef.current!;
+    if (stage.isDragging()) stage.stopDrag();
+    const next = { dist: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 };
+    const prev = pinch.current;
+    pinch.current = next;
+    if (!prev || prev.dist === 0) return;
+    const old = stage.scaleX();
+    const scale = clamp(old * (next.dist / prev.dist));
+    const o = { x: (prev.x - stage.x()) / old, y: (prev.y - stage.y()) / old };
+    stage.scale({ x: scale, y: scale });
+    stage.position({ x: next.x - o.x * scale, y: next.y - o.y * scale });
+  };
+  const endPinch = () => { pinch.current = null; };
+
   return (
     <Stage ref={stageRef} width={size.w} height={size.h} draggable onWheel={onWheel}
+      onTouchMove={onTouchMove} onTouchEnd={endPinch} onTouchCancel={endPinch}
       onClick={(e) => { if (e.target === e.target.getStage()) useLive.getState().select(null); }}>
       <Layer listening={false}>
         <SceneMap />
