@@ -4,6 +4,9 @@ import type { GameClient } from '../../shared/realtime/gameClient';
 import { percentile, useLive } from '../../shared/stores/liveStore';
 import { PresenceBadge } from './PresenceBadge';
 
+/** Herramientas de diagnóstico: solo con ?dev en la URL. */
+const DEV = new URLSearchParams(window.location.search).has('dev');
+
 const COLOR: Record<string, string> = {
   LIVE: 'bg-green-700', DEGRADED: 'bg-red-700', IDLE: 'bg-slate-600', CLOSED: 'bg-slate-600',
 };
@@ -47,7 +50,7 @@ export function LiveHud({ gameId, client, compact }: { gameId: string; client: G
     <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-3 pt-14">
       <div className="pointer-events-auto flex flex-wrap items-center gap-2 self-start rounded-lg bg-black/60 p-2">
         <span className={`rounded px-2 py-1 font-mono text-sm ${COLOR[conn] ?? 'bg-yellow-700'}`}>{conn}</span>
-        <span className="text-sm">{compact ? sceneName ?? 'sin escena' : `${role} · ${sceneName ?? 'sin escena'} · ${count} tokens · seq ${maxSeq}`}</span>
+        <span className="text-sm">{compact ? sceneName ?? 'sin escena' : `${role} · ${sceneName ?? 'sin escena'} · ${count} tokens${DEV ? ` · seq ${maxSeq}` : ''}`}</span>
         <PresenceBadge />
         {conn === 'DEGRADED' && (
           <span className="text-sm text-red-300">
@@ -56,10 +59,10 @@ export function LiveHud({ gameId, client, compact }: { gameId: string; client: G
           </span>
         )}
         {role === 'master' && <button className={btn} onClick={() => void addToken()}>+ Token</button>}
-        {!compact && <button className={btn} onClick={() => client.simulateDrop()}>Simular caída</button>}
+        {DEV && !compact && <button className={btn} onClick={() => client.simulateDrop()}>Simular caída</button>}
       </div>
       {error && <p className="pointer-events-auto self-start rounded bg-black/70 px-2 py-1 text-sm text-red-400">{error}</p>}
-      {!compact && (
+      {DEV && !compact && (
         <div className="pointer-events-auto self-start rounded-lg bg-black/60 p-2 text-xs">
           <Stats label="Remoto (otro → yo)" v={remote} />
           <Stats label="Eco (yo → servidor → yo)" v={echo} />

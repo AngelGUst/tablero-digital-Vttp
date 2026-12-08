@@ -1,10 +1,15 @@
 import { memo } from 'react';
-import { Circle, Group, Text } from 'react-konva';
+import { Circle, Group, Rect, Text } from 'react-konva';
 import { dragging, useLive } from '../../shared/stores/liveStore';
 import type { GameClient } from '../../shared/realtime/gameClient';
 
 const FALLBACK = ['#c0392b', '#2980b9', '#27ae60', '#8e44ad', '#d35400', '#16a085'];
 const colorOf = (id: string, c: string | null) => c ?? FALLBACK[id.charCodeAt(0) % FALLBACK.length];
+
+// Sin ámbar: se confundiría con el dorado del turno.
+const OWNER_COLORS = ['#E05A47', '#4F86E0', '#7DBF5A', '#A06FE0', '#3FB8A8', '#E06FB0', '#C9C1B0'];
+const GOLD = '#D4A24C';
+const hpColor = (ratio: number) => (ratio > 0.5 ? '#4F9D69' : ratio > 0.25 ? '#E0873A' : '#C2412D');
 
 // Selector granular: un movimiento remoto solo re-renderiza su token.
 export const LiveToken = memo(function LiveToken({ id, client }: { id: string; client: GameClient }) {
@@ -12,9 +17,32 @@ export const LiveToken = memo(function LiveToken({ id, client }: { id: string; c
   const GRID = useLive((s) => s.scene?.gridSize ?? 70);
   const selected = useLive((s) => s.selectedId === id);
   const select = useLive((s) => s.select);
+  // Mismo criterio que el servidor: es mío si soy dueño del token o de su ficha (permissions.md §2).
   const canMove = useLive((s) => {
     const t = s.tokens[id];
-    return !!t && s.conn === 'LIVE' && (s.role === 'master' || (t.ownerId === s.selfId && !t.locked));
+    if (!t || s.conn !== 'LIVE') return false;
+    if (s.role === 'master') return true;
+    const ownsActor = !!t.actorId && s.actorsFull[t.actorId]?.ownerId === s.selfId;
+    return !t.locked && (t.ownerId === s.selfId || ownsActor);
+  });
+  // Color por orden de llegada de los jugadores a la partida (members viene ordenado por joined_at).
+  // El dueño de una ficha ajena no llega a los demás jugadores: ahí solo cuenta el dueño del token.
+  const ownerColor = useLive((s) => {
+    const t = s.tokens[id];
+    const owner = t?.ownerId ?? (t?.actorId ? s.actorsFull[t.actorId]?.ownerId : null);
+    const i = s.members.filter((m) => m.role === 'player').findIndex((m) => m.userId === owner);
+    return i < 0 ? null : OWNER_COLORS[i % OWNER_COLORS.length];
+  });
+  // El servidor manda hp = null si este usuario no puede verlo.
+  const hp = useLive((s) => {
+    const actorId = s.tokens[id]?.actorId;
+    return actorId ? s.actors[actorId]?.hp ?? null : null;
+  });
+  const isTurn = useLive((s) => {
+    const entry = s.initiative?.entries.find((e) => e.id === s.initiative?.turnId);
+    if (!entry) return false;
+    if (entry.tokenId) return entry.tokenId === id;
+    return !!entry.actorId && s.tokens[id]?.actorId === entry.actorId;
   });
   if (!token) return null;
 
@@ -22,6 +50,9 @@ export const LiveToken = memo(function LiveToken({ id, client }: { id: string; c
     const sceneId = useLive.getState().sceneId;
     if (sceneId) client.sendMove(sceneId, id, x, y, end);
   };
+
+  const center = GRID / 2;
+  const ratio = hp && hp.max > 0 ? Math.min(1, Math.max(0, hp.current / hp.max)) : null;
 
   return (
     <Group
@@ -44,10 +75,24 @@ export const LiveToken = memo(function LiveToken({ id, client }: { id: string; c
         dragging.delete(id);
       }}
     >
-      <Circle x={GRID / 2} y={GRID / 2} radius={GRID / 2 - 4} fill={colorOf(id, token.color)}
-        stroke={selected ? '#facc15' : canMove ? '#fff' : '#888'} strokeWidth={selected ? 5 : 3} perfectDrawEnabled={false} />
-      <Text x={0} y={GRID / 2 - 8} width={GRID} align="center" text={token.name} fontSize={14}
+      {isTurn && (
+        <Circle x={center} y={center} radius={center} stroke={GOLD} strokeWidth={5} shadowColor={GOLD}
+          shadowBlur={18} listening={false} />
+      )}
+      {ownerColor && (
+        <Circle x={center} y={center} radius={center - 4} stroke={ownerColor} strokeWidth={4}
+          listening={false} perfectDrawEnabled={false} />
+      )}
+      <Circle x={center} y={center} radius={center - 7} fill={colorOf(id, token.color)}
+        stroke={selected ? '#38bdf8' : canMove ? '#fff' : '#888'} strokeWidth={selected ? 5 : 2} perfectDrawEnabled={false} />
+      <Text x={0} y={center - 8} width={GRID} align="center" text={token.name} fontSize={14}
         fontStyle="bold" fill="#fff" listening={false} />
+      {ratio !== null && (
+        <Group x={8} y={GRID - 11} listening={false}>
+          <Rect width={GRID - 16} height={8} fill="#14110F" stroke="#000" strokeWidth={1} cornerRadius={3} />
+          {ratio > 0 && <Rect width={(GRID - 16) * ratio} height={8} fill={hpColor(ratio)} cornerRadius={3} />}
+        </Group>
+      )}
     </Group>
   );
 });
