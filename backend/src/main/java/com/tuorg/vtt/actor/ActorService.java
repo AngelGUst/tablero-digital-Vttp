@@ -152,6 +152,30 @@ public class ActorService {
         for (UUID t : linked) tokens.republishUpdated(r.gameId(), t, userId); // §7.12: TOKEN_UPDATED de los vinculados
     }
 
+    /**
+     * Copia la ficha de PNJ o monstruo de un token que se duplica, con los PG al máximo: cada copia lleva su propia
+     * vida. Una ficha de PJ no se copia (el duplicado sigue vinculado a ella). Solo máster.
+     */
+    @Transactional
+    public UUID copyForToken(UUID actorId, String name, UUID userId) {
+        Row r = find(actorId);
+        if (!"master".equals(games.roleOf(r.gameId(), userId))) throw forbidden("Solo el máster puede duplicar tokens.");
+        if ("pc".equals(r.type())) return actorId;
+        JsonNode data = r.data().deepCopy();
+        if (data.path("hp") instanceof tools.jackson.databind.node.ObjectNode hp && hp.path("max").isInt()) {
+            hp.put("current", hp.get("max").asInt());
+            hp.put("temp", 0);
+        }
+        UUID id = jdbc.sql("""
+                INSERT INTO vtt.actors (game_id, owner_id, type, name, image_key, data, data_schema_version)
+                VALUES (:g, :o, :t, :n, :i, CAST(:d AS jsonb), :sv) RETURNING id
+                """).param("g", r.gameId()).param("o", r.ownerId()).param("t", r.type()).param("n", name)
+                .param("i", r.imageKey()).param("d", data.toString()).param("sv", r.schemaVersion())
+                .query(UUID.class).single();
+        publishUpdated(find(id), userId);
+        return id;
+    }
+
     // ---------- eventos ----------
 
     /** ACTOR_UPDATED con variante pública (resumen) y dm (resumen + ficha completa), §5.1.2 y §7.12. */

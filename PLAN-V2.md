@@ -731,6 +731,7 @@ Base: `/api/v1`. Errores con `ProblemDetail` (RFC 7807) + `code` estable + `corr
 | POST | `/scenes/{id}/tokens` | máster | |
 | PATCH | `/tokens/{id}` | máster | Nombre, visible, lock, z, color; el movimiento va por WS |
 | DELETE | `/tokens/{id}` | máster | |
+| POST | `/tokens/{id}/duplicate` | máster | Copia a su lado con nombre numerado; copia la ficha si es PNJ/monstruo (PG al máximo) |
 | GET | `/games/{id}/actors` | miembro | Resumen o completo según rol |
 | POST | `/games/{id}/actors` | máster / jugador (PC propia) | |
 | GET | `/actors/{id}` | miembro | Filtrado |

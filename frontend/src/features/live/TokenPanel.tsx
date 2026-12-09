@@ -31,16 +31,26 @@ export function TokenPanel({ className = '' }: { className?: string }) {
     }
   };
 
+  const duplicate = async () => {
+    setError(null);
+    try {
+      const copy = await api<{ id: string }>(`/tokens/${token.id}/duplicate`, { method: 'POST' });
+      useLive.getState().select(copy.id);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Error de conexión');
+    }
+  };
+
   const owners = members.filter((m) => m.role !== 'spectator');
-  const field = 'w-full rounded bg-[#1d2029] px-2 py-1 outline-none';
+  const field = 'w-full rounded bg-bg px-2 py-1 outline-none';
 
   return (
-    <div className={`pointer-events-auto space-y-2 rounded-lg bg-black/70 p-3 text-sm ${className}`}>
-      <div className="font-semibold">Token</div>
+    <div className={`pointer-events-auto space-y-2 rounded-lg border bg-panel/95 p-3 text-sm ${token.visible ? 'border-edge' : 'border-arcane'} ${className}`}>
+      <div className="font-title font-semibold">Token{!token.visible && <span className="text-arcane"> · oculto</span>}</div>
       <input key={token.id + token.name} defaultValue={token.name} maxLength={200} className={field}
         onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== token.name) void patch({ name: v }); }} />
       <label className="block">
-        <span className="text-xs text-white/60">Dueño (puede moverlo)</span>
+        <span className="text-xs text-muted">Dueño (puede moverlo)</span>
         <select className={field} value={token.ownerId ?? ''}
           onChange={(e) => void patch(e.target.value ? { ownerId: e.target.value } : { clearOwner: true })}>
           <option value="">Sin dueño (solo el máster)</option>
@@ -48,7 +58,7 @@ export function TokenPanel({ className = '' }: { className?: string }) {
         </select>
       </label>
       <label className="block">
-        <span className="text-xs text-white/60">Ficha vinculada (su dueño puede moverlo)</span>
+        <span className="text-xs text-muted">Ficha vinculada (su dueño puede moverlo)</span>
         <select className={field} value={token.actorId ?? ''}
           onChange={(e) => void patch(e.target.value ? { actorId: e.target.value } : { clearActor: true })}>
           <option value="">Sin ficha</option>
@@ -63,8 +73,12 @@ export function TokenPanel({ className = '' }: { className?: string }) {
         <input type="checkbox" checked={token.visible} onChange={(e) => void patch({ visible: e.target.checked })} />
         Visible para los jugadores
       </label>
-      <button className="w-full rounded bg-red-800 py-1 hover:bg-red-700" onClick={() => void remove()}>Borrar token</button>
-      {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
+      <div className="flex gap-2">
+        <button className="flex-1 rounded bg-panel-2 py-1 hover:bg-edge" onClick={() => void duplicate()}
+          title="Copia el token a su lado; si su ficha es de PNJ o monstruo, también la copia">Duplicar</button>
+        <button className="flex-1 rounded bg-blood/80 py-1 hover:bg-blood" onClick={() => void remove()}>Borrar</button>
+      </div>
+      {error && <p role="alert" className="text-xs text-blood-soft">{error}</p>}
     </div>
   );
 }

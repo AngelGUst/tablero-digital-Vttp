@@ -123,6 +123,7 @@ Columnas:
 | Ver tokens ocultos | ✅ | ❌ | ❌ | ❌ |
 | Crear token | ✅ | ❌ | ❌ | ❌ |
 | Borrar token | ✅ | ❌ | ❌ | ❌ |
+| Duplicar token (y su ficha de PNJ/monstruo) | ✅ | ❌ | ❌ | ❌ |
 | Mover token propio | ✅ | ✅ (si no está bloqueado) | ❌ | ❌ |
 | Mover token ajeno | ✅ | ❌ | ❌ | ❌ |
 | Mover token bloqueado | ✅ | ❌ | ❌ | ❌ |
@@ -623,6 +624,7 @@ Se usan los códigos de `docs/contracts.md` §11. Diferencias clave:
 | P-38 | Jugador | Sube avatar | Permitido |
 | P-39 | Asset referenciado | `DELETE /files/{id}` | `409 ASSET_IN_USE` |
 | P-40 | Jugador | Mueve token oculto | `TOKEN_NOT_FOUND` |
+| P-41 | Jugador | Duplica un token | `403` |
 
 Estos casos DEBEN existir como tests de integración (REST + STOMP) antes de cerrar la Fase 3.
 

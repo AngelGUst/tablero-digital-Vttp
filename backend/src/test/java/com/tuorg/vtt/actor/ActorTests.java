@@ -192,6 +192,37 @@ class ActorTests {
         assertThat(st(call(get("/api/v1/actors/" + aria), f.master(), null))).isEqualTo(404);
     }
 
+    @Test
+    void duplicateTokenCopiesMonsterSheetButNotPc() throws Exception {
+        F f = fixture();
+        String gob = ok(call(post("/api/v1/games/" + f.gid() + "/actors"), f.master(), GOBLIN)).get("id").asString();
+        ok(call(patch("/api/v1/actors/" + gob), f.master(), "{\"version\":0,\"data\":{\"hp\":{\"current\":2}}}"));
+        JsonNode tok = ok(call(post("/api/v1/games/" + f.gid() + "/tokens"), f.master(), "{\"name\":\"Goblin\",\"x\":70,\"y\":140}"));
+        String tid = tok.get("id").asString();
+        ok(call(patch("/api/v1/tokens/" + tid), f.master(), "{\"actorId\":\"%s\"}".formatted(gob)));
+
+        JsonNode d1 = ok(call(post("/api/v1/tokens/" + tid + "/duplicate"), f.master(), null));
+        assertThat(d1.get("name").asString()).isEqualTo("Goblin 2");
+        assertThat(d1.get("x").asDouble()).isEqualTo(140); // a la derecha del original
+        String copy = d1.get("actorId").asString();
+        assertThat(copy).isNotEqualTo(gob);
+        JsonNode copied = ok(call(get("/api/v1/actors/" + copy), f.master(), null));
+        assertThat(copied.get("type").asString()).isEqualTo("monster");
+        assertThat(copied.get("hp").get("current").asInt()).isEqualTo(7); // PG al máximo, independiente del original
+        assertThat(copied.get("data").get("notes").asString()).isEqualTo("stat block secreto");
+        // Duplicar el duplicado sigue la numeración.
+        assertThat(ok(call(post("/api/v1/tokens/" + d1.get("id").asString() + "/duplicate"), f.master(), null))
+                .get("name").asString()).isEqualTo("Goblin 3");
+
+        // Un PJ no se copia: el duplicado sigue vinculado a la misma ficha.
+        String aria = ok(call(post("/api/v1/games/" + f.gid() + "/actors"), f.alice(), ARIA)).get("id").asString();
+        ok(call(patch("/api/v1/tokens/" + tid), f.master(), "{\"actorId\":\"%s\"}".formatted(aria)));
+        assertThat(ok(call(post("/api/v1/tokens/" + tid + "/duplicate"), f.master(), null)).get("actorId").asString()).isEqualTo(aria);
+
+        assertThat(st(call(post("/api/v1/tokens/" + tid + "/duplicate"), f.alice(), null))).isEqualTo(403);
+        assertThat(st(call(post("/api/v1/tokens/" + tid + "/duplicate"), user(), null))).isEqualTo(404);
+    }
+
     private JsonNode find(JsonNode arr, String name) {
         for (JsonNode n : arr) if (name.equals(n.get("name").asString())) return n;
         throw new AssertionError("no está " + name);

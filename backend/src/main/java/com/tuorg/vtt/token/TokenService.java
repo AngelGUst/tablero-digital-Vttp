@@ -152,6 +152,36 @@ public class TokenService {
         });
     }
 
+    /** El token tal y como está ahora (con los movimientos pendientes ya guardados). Solo máster. */
+    public TokenDto currentForMaster(UUID tokenId, UUID userId) {
+        UUID gameId = gameOfToken(tokenId, userId);
+        flush(gameId);
+        return read(tokenId);
+    }
+
+    /** Nombres de los tokens de una escena (para numerar duplicados). */
+    public List<String> namesInScene(UUID sceneId) {
+        return jdbc.sql("SELECT name FROM vtt.tokens WHERE scene_id = :s").param("s", sceneId).query(String.class).list();
+    }
+
+    /** Inserta una copia del token a su derecha, con otro nombre y ficha, y la difunde. Solo máster. */
+    @Transactional
+    public TokenDto insertCopy(UUID tokenId, String name, UUID actorId, UUID userId) {
+        UUID gameId = gameOfToken(tokenId, userId);
+        TokenDto t = jdbc.sql("""
+                INSERT INTO vtt.tokens (scene_id, actor_id, name, image_key, x, y, width, height, rotation, color, visible,
+                                        locked, z_index, layer, owner_id)
+                SELECT scene_id, :a, :n, image_key, x + width, y, width, height, rotation, color, visible,
+                       locked, z_index, layer, owner_id
+                FROM vtt.tokens WHERE id = :t
+                RETURNING id, scene_id, actor_id, name, image_key, x, y, width, height, rotation, color, visible, locked,
+                          z_index, version, layer, owner_id, updated_at
+                """).param("a", actorId).param("n", name).param("t", tokenId).query((rs, n) -> map(rs)).single();
+        events.publishAfterCommit(gameId, t.visible() ? "tokens" : "dm", "TOKEN_CREATED", t.sceneId(), userId.toString(),
+                t.version(), Map.of("token", t));
+        return t;
+    }
+
     /** Una ficha cambió de dueño o se borró: se actualiza el permiso de movimiento de sus tokens en caché. */
     public void actorChanged(UUID actorId, UUID newOwnerId, boolean deleted) {
         cache.values().stream().filter(s -> actorId.equals(s.actorId)).forEach(s -> {

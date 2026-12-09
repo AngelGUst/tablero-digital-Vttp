@@ -25,8 +25,12 @@ import jakarta.validation.Valid;
 public class TokenController {
 
     private final TokenService tokens;
+    private final TokenDuplicateService duplicates;
 
-    public TokenController(TokenService tokens) { this.tokens = tokens; }
+    public TokenController(TokenService tokens, TokenDuplicateService duplicates) {
+        this.tokens = tokens;
+        this.duplicates = duplicates;
+    }
 
     /** Crea un token en la escena activa (solo máster). */
     @PostMapping("/games/{gameId}/tokens")
@@ -39,6 +43,12 @@ public class TokenController {
     @PatchMapping("/tokens/{id}")
     public TokenDto update(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody UpdateTokenRequest req) {
         return tokens.update(id, UUID.fromString(jwt.getSubject()), req);
+    }
+
+    /** Copia el token a su lado; si su ficha es de PNJ o monstruo, también la copia (solo máster). */
+    @PostMapping("/tokens/{id}/duplicate")
+    public ResponseEntity<TokenDto> duplicate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(duplicates.duplicate(id, UUID.fromString(jwt.getSubject())));
     }
 
     @DeleteMapping("/tokens/{id}")
