@@ -3,12 +3,13 @@ import { Circle, Group, Rect, Text } from 'react-konva';
 import { dragging, useLive } from '../../shared/stores/liveStore';
 import type { GameClient } from '../../shared/realtime/gameClient';
 
-const FALLBACK = ['#c0392b', '#2980b9', '#27ae60', '#8e44ad', '#d35400', '#16a085'];
+const FALLBACK = ['#E05A47', '#E8A33D', '#7DBF5A', '#3FB8A8', '#4F86E0', '#A06FE0', '#E06FB0', '#C9C1B0'];
 const colorOf = (id: string, c: string | null) => c ?? FALLBACK[id.charCodeAt(0) % FALLBACK.length];
 
 // Sin ámbar: se confundiría con el dorado del turno.
-const OWNER_COLORS = ['#E05A47', '#4F86E0', '#7DBF5A', '#A06FE0', '#3FB8A8', '#E06FB0', '#C9C1B0'];
+const OWNER_COLORS = ['#4F86E0', '#7DBF5A', '#E06FB0', '#3FB8A8', '#E05A47', '#C9C1B0'];
 const GOLD = '#D4A24C';
+const ARCANE = '#8B6FE0';
 const hpColor = (ratio: number) => (ratio > 0.5 ? '#4F9D69' : ratio > 0.25 ? '#E0873A' : '#C2412D');
 
 // Selector granular: un movimiento remoto solo re-renderiza su token.
@@ -58,7 +59,7 @@ export const LiveToken = memo(function LiveToken({ id, client }: { id: string; c
     <Group
       x={token.x}
       y={token.y}
-      opacity={token.visible ? 1 : 0.5}
+      opacity={token.visible ? 1 : 0.65}
       draggable={canMove}
       onClick={() => select(id)}
       onTap={() => select(id)}
@@ -84,9 +85,13 @@ export const LiveToken = memo(function LiveToken({ id, client }: { id: string; c
           listening={false} perfectDrawEnabled={false} />
       )}
       <Circle x={center} y={center} radius={center - 7} fill={colorOf(id, token.color)}
-        stroke={selected ? '#38bdf8' : canMove ? '#fff' : '#888'} strokeWidth={selected ? 5 : 2} perfectDrawEnabled={false} />
+        stroke={selected ? '#6CB4D1' : canMove ? '#fff' : '#888'} strokeWidth={selected ? 5 : 2} perfectDrawEnabled={false} />
       <Text x={0} y={center - 8} width={GRID} align="center" text={token.name} fontSize={14}
         fontStyle="bold" fill="#fff" listening={false} />
+      {!token.visible && (
+        <Circle x={center} y={center} radius={center - 2} stroke={ARCANE} strokeWidth={3} dash={[8, 5]}
+          listening={false} />
+      )}
       {ratio !== null && (
         <Group x={8} y={GRID - 11} listening={false}>
           <Rect width={GRID - 16} height={8} fill="#14110F" stroke="#000" strokeWidth={1} cornerRadius={3} />

@@ -1,4 +1,43 @@
 @import 'tailwindcss';
 
+/* Tema "taberna a la luz de las velas" (docs/ideas-tablero-virtual.md). */
+@theme {
+  --color-bg: #14110f;
+  --color-panel: #1f1a17;
+  --color-panel-2: #2a231e;
+  --color-edge: #3d332b;
+  --color-ink: #ede4d3;
+  --color-muted: #a89b87;
+
+  --color-gold: #d4a24c;      /* solo lo importante: acción principal, turno actual, crítico */
+  --color-arcane: #8b6fe0;    /* lo que solo ve el máster */
+  --color-blood: #c2412d;     /* daño, borrar, pifia */
+  --color-blood-soft: #ec8a78; /* el rojo para texto pequeño, con contraste suficiente */
+  --color-heal: #4f9d69;
+  --color-info: #3e8fb0;      /* tiradas privadas, enlaces */
+  --color-info-soft: #6cb4d1;
+  --color-warn: #e0873a;
+
+  /* Pendiente: instalar y importar los paquetes @fontsource-variable (inter, cinzel, jetbrains-mono).
+     No usar Google Fonts: la CSP (PLAN-V2 §8.3) lo bloquea. Mientras tanto actúa la fuente de reserva. */
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-title: 'Cinzel Variable', ui-serif, Georgia, serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+
+  --animate-crit: crit 1.2s ease-out;
+  --animate-fumble: fumble 0.5s ease-in-out;
+
+  @keyframes crit {
+    0% { background-color: rgb(212 162 76 / 0.7); transform: scale(1.06); }
+    100% { background-color: rgb(212 162 76 / 0.15); transform: scale(1); }
+  }
+  @keyframes fumble {
+    0%, 100% { transform: translateX(0); }
+    20%, 60% { transform: translateX(-5px); }
+    40%, 80% { transform: translateX(5px); }
+  }
+}
+
 html, body, #root { height: 100%; margin: 0; }
-body { background: #14161c; color: #e7e9ee; overscroll-behavior: none; }
+body { background: var(--color-bg); color: var(--color-ink); overscroll-behavior: none; }
+:root { color-scheme: dark; accent-color: var(--color-gold); }

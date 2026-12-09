@@ -50,11 +50,11 @@ export function QuickSheet({ client, onOpenSheet, docked = false }: { client: Ga
     }
   }
 
-  const chip = 'rounded bg-slate-700 px-2 py-1 text-xs hover:bg-sky-700';
+  const chip = 'rounded bg-panel-2 px-2 py-1 text-xs hover:bg-edge';
 
   if (!open && !docked) {
     return (
-      <button className="pointer-events-auto absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-black/70 px-3 py-1 text-sm hover:bg-black/90"
+      <button className="pointer-events-auto absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-edge bg-panel/95 px-3 py-1 text-sm hover:bg-panel-2"
         onClick={() => setOpen(true)}>
         🎲 {actor.name}{hp ? ` · ${hp.current}/${hp.max} PG` : ''}
       </button>
@@ -62,10 +62,10 @@ export function QuickSheet({ client, onOpenSheet, docked = false }: { client: Ga
   }
 
   return (
-    <div className={`pointer-events-auto space-y-2 rounded-lg bg-black/75 p-2 text-sm ${docked ? '' : 'absolute bottom-3 left-1/2 w-[min(34rem,calc(100%-34rem))] min-w-72 -translate-x-1/2'}`}>
+    <div className={`pointer-events-auto space-y-2 rounded-lg border border-edge bg-panel/95 p-2 text-sm ${docked ? '' : 'absolute bottom-3 left-1/2 w-[min(34rem,calc(100%-34rem))] min-w-72 -translate-x-1/2'}`}>
       <div className="flex flex-wrap items-center gap-2">
         {mine.length > 1 ? (
-          <select className="min-w-0 flex-1 rounded bg-[#1d2029] px-1" value={actor.id} onChange={(e) => setChosen(e.target.value)}>
+          <select className="min-w-0 flex-1 rounded bg-bg px-1" value={actor.id} onChange={(e) => setChosen(e.target.value)}>
             {mine.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
         ) : <b className="min-w-0 flex-1 truncate">{actor.name}</b>}
@@ -84,7 +84,7 @@ export function QuickSheet({ client, onOpenSheet, docked = false }: { client: Ga
 
       <div className="flex gap-1">
         {([['checks', 'Atributos'], ['saves', 'Salvaciones'], ['skills', 'Habilidades']] as const).map(([k, label]) => (
-          <button key={k} className={`rounded px-2 py-0.5 text-xs ${tab === k ? 'bg-sky-700' : 'bg-slate-800 hover:bg-slate-700'}`} onClick={() => setTab(k)}>{label}</button>
+          <button key={k} className={`rounded px-2 py-0.5 text-xs ${tab === k ? 'bg-edge ring-1 ring-gold' : 'bg-panel-2 hover:bg-edge'}`} onClick={() => setTab(k)}>{label}</button>
         ))}
         <button className={`${chip} ml-auto`} title="d20 + Destreza + bono de iniciativa"
           onClick={() => roll(mod(score('dex')) + Number(d.initiativeBonus ?? 0))}>Iniciativa</button>
@@ -95,9 +95,9 @@ export function QuickSheet({ client, onOpenSheet, docked = false }: { client: Ga
           {ABILITIES.map((a) => {
             const bonus = mod(score(a)) + (tab === 'saves' && d.saves?.[a] ? prof : 0);
             return (
-              <button key={a} className="rounded bg-slate-800 py-1 hover:bg-sky-700" onClick={() => roll(bonus)}
+              <button key={a} className="rounded bg-panel-2 py-1 hover:bg-edge" onClick={() => roll(bonus)}
                 title={tab === 'saves' ? `Salvación de ${ABILITY_LABEL[a]}` : `Prueba de ${ABILITY_LABEL[a]}`}>
-                <div className="text-[10px] text-white/60">{ABILITY_LABEL[a]}{tab === 'saves' && d.saves?.[a] ? ' ●' : ''}</div>
+                <div className="text-[10px] text-muted">{ABILITY_LABEL[a]}{tab === 'saves' && d.saves?.[a] ? ' ●' : ''}</div>
                 <div className="font-mono">{signed(bonus)}</div>
               </button>
             );
@@ -109,14 +109,14 @@ export function QuickSheet({ client, onOpenSheet, docked = false }: { client: Ga
             const lvl = d.skills?.[key];
             const bonus = mod(score(s.ability)) + (lvl === 'proficient' ? prof : lvl === 'expertise' ? prof * 2 : 0);
             return (
-              <button key={key} className={`flex justify-between rounded px-2 py-1 text-left hover:bg-sky-700 ${lvl && lvl !== 'none' ? 'bg-slate-700' : 'bg-slate-800'}`} onClick={() => roll(bonus)}>
+              <button key={key} className={`flex justify-between rounded px-2 py-1 text-left hover:bg-edge ${lvl && lvl !== 'none' ? 'bg-panel-2' : 'bg-panel-2'}`} onClick={() => roll(bonus)}>
                 <span className="truncate text-xs">{s.label}</span><span className="font-mono text-xs">{signed(bonus)}</span>
               </button>
             );
           })}
         </div>
       )}
-      {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
+      {error && <p role="alert" className="text-xs text-blood-soft">{error}</p>}
     </div>
   );
 }

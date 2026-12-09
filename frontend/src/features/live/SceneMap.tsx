@@ -32,7 +32,7 @@ export function SceneMap() {
       {img ? (
         <KImage image={img} x={0} y={0} width={width} height={height} listening={false} />
       ) : (
-        <Rect x={0} y={0} width={width} height={height} fill="#2b3a2f" listening={false} />
+        <Rect x={0} y={0} width={width} height={height} fill="#2a231e" listening={false} />
       )}
       {gridType === 'square' && (
         <Shape

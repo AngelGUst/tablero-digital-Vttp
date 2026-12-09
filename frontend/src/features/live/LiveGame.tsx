@@ -86,10 +86,10 @@ function BottomTabs({ gameId, client, onOpenSheet }: { gameId: string; client: G
         </div>
         <TokenPanel className={show('token')} />
       </div>
-      <nav className="pointer-events-auto flex gap-1 bg-black/85 p-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
+      <nav className="pointer-events-auto flex gap-1 border-t border-edge bg-panel p-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
         {tabs.filter(([, , shown]) => shown).map(([k, label]) => (
           <button key={k} aria-pressed={active === k} onClick={() => setTab(active === k ? null : k)}
-            className={`min-w-0 flex-1 truncate rounded py-2 text-xs font-medium ${active === k ? 'bg-sky-700' : 'bg-slate-800'}`}>
+            className={`min-w-0 flex-1 truncate rounded py-2 text-xs font-medium ${active === k ? 'bg-edge ring-1 ring-gold' : 'bg-panel-2'}`}>
             {label}
           </button>
         ))}

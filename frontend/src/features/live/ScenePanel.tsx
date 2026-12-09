@@ -39,20 +39,20 @@ export function ScenePanel({ gameId }: { gameId: string }) {
     });
   }
 
-  const btn = 'rounded bg-slate-700 px-2 py-1 text-xs hover:bg-slate-600 disabled:opacity-50';
+  const btn = 'rounded bg-panel-2 px-2 py-1 text-xs hover:bg-edge disabled:opacity-50';
 
   return (
-    <div className="pointer-events-auto rounded-lg bg-black/60 p-2 text-sm">
-      <button className="w-full text-left font-semibold" onClick={() => setOpen(!open)}>
+    <div className="pointer-events-auto rounded-lg border border-edge bg-panel/90 p-2 text-sm">
+      <button className="w-full text-left font-title font-semibold" onClick={() => setOpen(!open)}>
         Escenas {open ? '▾' : '▸'}
       </button>
       {open && (
         <div className="mt-2 space-y-2">
-          {scenes.length === 0 && <p className="text-white/50">Sin escenas.</p>}
+          {scenes.length === 0 && <p className="text-muted">Sin escenas.</p>}
           <ul className="space-y-1">
             {scenes.map((s) => (
               <li key={s.id} className="flex items-center gap-1">
-                <span className={`flex-1 truncate ${s.id === activeId ? 'font-bold text-sky-300' : ''}`}>
+                <span className={`flex-1 truncate ${s.id === activeId ? 'font-bold text-info-soft' : ''}`}>
                   {s.id === activeId && '● '}{s.name}
                 </span>
                 {master && s.id !== activeId && (
@@ -70,14 +70,14 @@ export function ScenePanel({ gameId }: { gameId: string }) {
             ))}
           </ul>
           {master && (
-            <form onSubmit={create} className="space-y-1 border-t border-white/10 pt-2">
+            <form onSubmit={create} className="space-y-1 border-t border-edge pt-2">
               <input name="name" required maxLength={200} placeholder="Nueva escena"
-                className="w-full rounded bg-[#1d2029] px-2 py-1 outline-none" />
+                className="w-full rounded bg-bg px-2 py-1 outline-none" />
               <input name="map" type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="w-full text-xs" />
               <button disabled={busy} className={`${btn} w-full`}>{busy ? 'Un momento…' : 'Crear escena'}</button>
             </form>
           )}
-          {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
+          {error && <p role="alert" className="text-xs text-blood-soft">{error}</p>}
         </div>
       )}
     </div>

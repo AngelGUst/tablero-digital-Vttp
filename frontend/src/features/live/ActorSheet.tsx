@@ -41,12 +41,12 @@ export function ActorSheet({ actorId, client }: { actorId: string; client: GameC
     // Sin permiso para la ficha completa: solo el resumen público.
     return (
       <Modal onClose={() => close(null)} title={summary.name}>
-        <p className="text-sm text-white/70">
+        <p className="text-sm text-muted">
           {summary.type === 'pc' ? 'Personaje' : summary.type === 'npc' ? 'PNJ' : 'Monstruo'}
           {summary.hp && ` · PG ${summary.hp.current}/${summary.hp.max}`}
           {summary.ac !== null && ` · CA ${summary.ac}`}
         </p>
-        <p className="mt-2 text-xs text-white/40">El resto de la ficha es privado.</p>
+        <p className="mt-2 text-xs text-muted">El resto de la ficha es privado.</p>
       </Modal>
     );
   }
@@ -91,9 +91,9 @@ export function ActorSheet({ actorId, client }: { actorId: string; client: GameC
   const rollAbility = (_label: string, value: number) =>
     client.sendRoll(`d20${value >= 0 ? '+' : '-'}${Math.abs(value)}`, 'public', live.id);
 
-  const input = 'w-full rounded bg-[#1d2029] px-2 py-1 outline-none disabled:opacity-70';
+  const input = 'w-full rounded bg-bg px-2 py-1 outline-none disabled:opacity-70';
   const num = (name: Parameters<typeof register>[0]) => register(name, { valueAsNumber: true });
-  const err = (m?: string) => (m ? <span className="text-xs text-red-400">{m}</span> : null);
+  const err = (m?: string) => (m ? <span className="text-xs text-blood-soft">{m}</span> : null);
 
   return (
     <Modal onClose={() => close(null)} title={live.name} wide>
@@ -106,7 +106,7 @@ export function ActorSheet({ actorId, client }: { actorId: string; client: GameC
             <label>Nivel<input type="number" className={input} {...num('level')} />{err(errors.level?.message)}</label>
             <label>Trasfondo<input className={input} {...register('background')} /></label>
             <label>Alineamiento<input className={input} {...register('alignment')} /></label>
-            <div className="self-end text-xs text-white/60">
+            <div className="self-end text-xs text-muted">
               Dueño
               {role === 'master' ? (
                 <select className={input} value={live.ownerId ?? ''} disabled={isDirty}
@@ -115,20 +115,20 @@ export function ActorSheet({ actorId, client }: { actorId: string; client: GameC
                   <option value="">{owner ? '—' : 'Sin dueño'}</option>
                   {members.filter((m) => m.role !== 'spectator').map((m) => <option key={m.userId} value={m.userId}>{m.displayName}</option>)}
                 </select>
-              ) : <div className="text-sm text-white">{owner?.displayName ?? '—'}</div>}
+              ) : <div className="text-sm text-ink">{owner?.displayName ?? '—'}</div>}
             </div>
           </div>
 
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
             {ABILITIES.map((a) => (
               <div key={a} className="rounded bg-black/30 p-2 text-center">
-                <div className="text-xs text-white/60">{ABILITY_LABEL[a]}</div>
+                <div className="text-xs text-muted">{ABILITY_LABEL[a]}</div>
                 <input type="number" aria-label={ABILITY_LABEL[a]} className={`${input} text-center`} {...num(`abilities.${a}`)} />
-                <button type="button" title="Tirar d20 con este modificador" className="mt-1 text-lg hover:text-sky-300"
+                <button type="button" title="Tirar d20 con este modificador" className="mt-1 text-lg hover:text-gold"
                   onClick={() => rollAbility(a, mod(Number(abilities?.[a]) || 10))}>
                   {signed(mod(Number(abilities?.[a]) || 10))} 🎲
                 </button>
-                <label className="mt-1 flex items-center justify-center gap-1 text-xs text-white/60">
+                <label className="mt-1 flex items-center justify-center gap-1 text-xs text-muted">
                   <input type="checkbox" {...register(`saves.${a}`)} /> salvación
                 </label>
                 {err(errors.abilities?.[a]?.message)}
@@ -154,13 +154,13 @@ export function ActorSheet({ actorId, client }: { actorId: string; client: GameC
                 const bonus = mod(Number(abilities?.[s.ability]) || 10) + (level === 'proficient' ? prof : level === 'expertise' ? prof * 2 : 0);
                 return (
                   <div key={key} className="flex items-center gap-2">
-                    <select className="rounded bg-[#1d2029] px-1 py-0.5" {...register(`skills.${key}`)}>
+                    <select className="rounded bg-bg px-1 py-0.5" {...register(`skills.${key}`)}>
                       <option value="none">—</option>
                       <option value="proficient">Competente</option>
                       <option value="expertise">Pericia</option>
                     </select>
-                    <span className="flex-1">{s.label} <span className="text-white/40">({ABILITY_LABEL[s.ability]})</span></span>
-                    <button type="button" className="font-mono hover:text-sky-300" title="Tirar"
+                    <span className="flex-1">{s.label} <span className="text-muted">({ABILITY_LABEL[s.ability]})</span></span>
+                    <button type="button" className="font-mono hover:text-gold" title="Tirar"
                       onClick={() => rollAbility(s.label, bonus)}>{signed(bonus)} 🎲</button>
                   </div>
                 );
@@ -174,12 +174,12 @@ export function ActorSheet({ actorId, client }: { actorId: string; client: GameC
               {spells.fields.map((f, i) => (
                 <div key={f.id} className="flex items-center gap-1">
                   <input className={input} placeholder="Nombre" {...register(`spells.${i}.name`)} />
-                  <input type="number" className="w-14 rounded bg-[#1d2029] px-1" title="Nivel" {...num(`spells.${i}.level`)} />
+                  <input type="number" className="w-14 rounded bg-bg px-1" title="Nivel" {...num(`spells.${i}.level`)} />
                   <label className="flex items-center gap-1 text-xs"><input type="checkbox" {...register(`spells.${i}.prepared`)} />prep.</label>
                   <button type="button" onClick={() => spells.remove(i)} aria-label="Quitar conjuro">✕</button>
                 </div>
               ))}
-              <button type="button" className="rounded bg-slate-700 px-2 py-1 text-xs" onClick={() => spells.append({ name: '', level: 0, prepared: false })}>+ Conjuro</button>
+              <button type="button" className="rounded bg-panel-2 px-2 py-1 text-xs" onClick={() => spells.append({ name: '', level: 0, prepared: false })}>+ Conjuro</button>
               {err(errors.spells?.root?.message)}
             </div>
           </details>
@@ -190,11 +190,11 @@ export function ActorSheet({ actorId, client }: { actorId: string; client: GameC
               {inventory.fields.map((f, i) => (
                 <div key={f.id} className="flex items-center gap-1">
                   <input className={input} placeholder="Objeto" {...register(`inventory.${i}.name`)} />
-                  <input type="number" className="w-16 rounded bg-[#1d2029] px-1" title="Cantidad" {...num(`inventory.${i}.qty`)} />
+                  <input type="number" className="w-16 rounded bg-bg px-1" title="Cantidad" {...num(`inventory.${i}.qty`)} />
                   <button type="button" onClick={() => inventory.remove(i)} aria-label="Quitar objeto">✕</button>
                 </div>
               ))}
-              <button type="button" className="rounded bg-slate-700 px-2 py-1 text-xs" onClick={() => inventory.append({ name: '', qty: 1 })}>+ Objeto</button>
+              <button type="button" className="rounded bg-panel-2 px-2 py-1 text-xs" onClick={() => inventory.append({ name: '', qty: 1 })}>+ Objeto</button>
             </div>
           </details>
 
@@ -204,20 +204,20 @@ export function ActorSheet({ actorId, client }: { actorId: string; client: GameC
         </fieldset>
 
         {conflict && (
-          <div role="alert" className="rounded bg-yellow-900/60 p-2 text-xs">
+          <div role="alert" className="rounded bg-warn/25 p-2 text-xs">
             La ficha cambió mientras la editabas (versión {conflict.version}).{' '}
             <button type="button" className="underline" onClick={() => { setActorFull(conflict); reset(toForm(conflict.name, conflict.data)); setConflict(null); }}>
               Cargar la versión nueva (se pierden tus cambios)
             </button>
           </div>
         )}
-        {error && <ul role="alert" className="list-disc pl-5 text-xs text-red-400">{error.map((m) => <li key={m}>{m}</li>)}</ul>}
-        {saved && !isDirty && <p className="text-xs text-green-400">Guardado.</p>}
+        {error && <ul role="alert" className="list-disc pl-5 text-xs text-blood-soft">{error.map((m) => <li key={m}>{m}</li>)}</ul>}
+        {saved && !isDirty && <p className="text-xs text-heal">Guardado.</p>}
 
         <div className="flex justify-end gap-2">
-          <button type="button" className="rounded bg-slate-700 px-3 py-1 hover:bg-slate-600" onClick={() => close(null)}>Cerrar</button>
+          <button type="button" className="rounded bg-panel-2 px-3 py-1 hover:bg-edge" onClick={() => close(null)}>Cerrar</button>
           {canEdit && (
-            <button disabled={!isDirty || isSubmitting} className="rounded bg-sky-600 px-3 py-1 font-medium hover:bg-sky-500 disabled:opacity-50">
+            <button disabled={!isDirty || isSubmitting} className="rounded bg-gold text-bg px-3 py-1 font-medium hover:bg-gold/85 disabled:opacity-50">
               {isSubmitting ? 'Guardando…' : 'Guardar'}
             </button>
           )}
@@ -236,8 +236,8 @@ function Modal({ title, onClose, children, wide }: { title: string; onClose: () 
   return (
     <div className="pointer-events-auto absolute inset-0 z-20 grid place-items-center bg-black/60 p-3" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div role="dialog" aria-modal="true" aria-label={`Ficha de ${title}`}
-        className={`max-h-full w-full overflow-y-auto rounded-lg bg-[#191c24] p-4 shadow-xl ${wide ? 'max-w-3xl' : 'max-w-sm'}`}>
-        <h2 className="mb-3 text-lg font-semibold">{title}</h2>
+        className={`max-h-full w-full overflow-y-auto rounded-lg bg-panel p-4 shadow-xl ${wide ? 'max-w-3xl' : 'max-w-sm'}`}>
+        <h2 className="mb-3 font-title text-lg font-semibold">{title}</h2>
         {children}
       </div>
     </div>

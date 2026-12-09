@@ -41,23 +41,23 @@ export function ActorsPanel({ gameId }: { gameId: string }) {
     void run(() => api(`/games/${gameId}/initiative`, { method: 'POST', body: JSON.stringify({ name, value: Number(raw), actorId: id }) }));
   }
 
-  const btn = 'rounded bg-slate-700 px-2 py-1 text-xs hover:bg-slate-600';
+  const btn = 'rounded bg-panel-2 px-2 py-1 text-xs hover:bg-edge';
 
   return (
-    <div className="pointer-events-auto rounded-lg bg-black/60 p-2 text-sm">
-      <button className="w-full text-left font-semibold" onClick={() => setOpen(!open)}>Fichas ({list.length}) {open ? '▾' : '▸'}</button>
+    <div className="pointer-events-auto rounded-lg border border-edge bg-panel/90 p-2 text-sm">
+      <button className="w-full text-left font-title font-semibold" onClick={() => setOpen(!open)}>Fichas ({list.length}) {open ? '▾' : '▸'}</button>
       {open && (
         <div className="mt-2 space-y-2">
-          {list.length === 0 && <p className="text-white/50">Sin fichas.</p>}
+          {list.length === 0 && <p className="text-muted">Sin fichas.</p>}
           <ul className="space-y-1">
             {list.map((a) => {
               const mine = full[a.id]?.ownerId === selfId;
               return (
                 <li key={a.id} className="flex items-center gap-1">
-                  <button className="flex-1 truncate text-left hover:text-sky-300" onClick={() => openActor(a.id)}>
-                    {mine && '★ '}{a.name} <span className="text-xs text-white/50">{TYPE[a.type]}</span>
+                  <button className="flex-1 truncate text-left hover:text-gold" onClick={() => openActor(a.id)}>
+                    {mine && '★ '}{a.name} <span className="text-xs text-muted">{TYPE[a.type]}</span>
                   </button>
-                  <span className="font-mono text-xs text-white/70">
+                  <span className="font-mono text-xs text-muted">
                     {a.hp ? `${a.hp.current}/${a.hp.max}` : ''}{a.ac !== null ? ` CA${a.ac}` : ''}
                   </span>
                   {master && <button className={btn} title="Añadir a la iniciativa" aria-label={`Añadir ${a.name} a la iniciativa`} onClick={() => toInitiative(a.id, a.name)}>⚔</button>}
@@ -66,17 +66,17 @@ export function ActorsPanel({ gameId }: { gameId: string }) {
             })}
           </ul>
           {role !== 'spectator' && (
-            <form onSubmit={create} className="flex gap-1 border-t border-white/10 pt-2">
-              <input name="name" required maxLength={200} placeholder={master ? 'Nueva ficha' : 'Nuevo personaje'} className="min-w-0 flex-1 rounded bg-[#1d2029] px-1" />
+            <form onSubmit={create} className="flex gap-1 border-t border-edge pt-2">
+              <input name="name" required maxLength={200} placeholder={master ? 'Nueva ficha' : 'Nuevo personaje'} className="min-w-0 flex-1 rounded bg-bg px-1" />
               {master && (
-                <select name="type" className="rounded bg-[#1d2029] px-1 text-xs">
+                <select name="type" className="rounded bg-bg px-1 text-xs">
                   <option value="pc">PJ</option><option value="npc">PNJ</option><option value="monster">Monstruo</option>
                 </select>
               )}
               <button className={btn}>Crear</button>
             </form>
           )}
-          {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
+          {error && <p role="alert" className="text-xs text-blood-soft">{error}</p>}
         </div>
       )}
     </div>

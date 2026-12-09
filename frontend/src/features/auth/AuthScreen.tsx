@@ -29,12 +29,12 @@ export function AuthScreen() {
     }
   }
 
-  const input = 'w-full rounded bg-[#1d2029] border border-white/10 px-3 py-2 outline-none focus:border-sky-500';
+  const input = 'w-full rounded bg-bg border border-edge px-3 py-2 outline-none focus:border-gold';
 
   return (
     <div className="h-full grid place-items-center p-4">
-      <form onSubmit={submit} className="w-full max-w-sm space-y-3 rounded-lg bg-[#191c24] p-6 shadow-xl">
-        <h1 className="text-xl font-semibold">{mode === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}</h1>
+      <form onSubmit={submit} className="w-full max-w-sm space-y-3 rounded-lg bg-panel p-6 shadow-xl">
+        <h1 className="font-title text-xl font-semibold">{mode === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}</h1>
 
         {mode === 'login' ? (
           <input name="identifier" placeholder="Usuario o correo" autoComplete="username" required className={input} />
@@ -49,18 +49,18 @@ export function AuthScreen() {
           autoComplete={mode === 'login' ? 'current-password' : 'new-password'} className={input} />
         {mode === 'register' && (
           <>
-            <p className="text-xs text-white/50">Mínimo 10 caracteres.</p>
+            <p className="text-xs text-muted">Mínimo 10 caracteres.</p>
             <input name="inviteCode" placeholder="Código de invitación (si lo pide el servidor)" className={input} />
           </>
         )}
 
-        {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+        {error && <p role="alert" className="text-sm text-blood-soft">{error}</p>}
 
-        <button disabled={busy} className="w-full rounded bg-sky-600 py-2 font-medium hover:bg-sky-500 disabled:opacity-50">
+        <button disabled={busy} className="w-full rounded bg-gold text-bg py-2 font-medium hover:bg-gold/85 disabled:opacity-50">
           {busy ? 'Un momento…' : mode === 'login' ? 'Entrar' : 'Registrarme'}
         </button>
         <button type="button" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(null); }}
-          className="w-full text-sm text-sky-400 hover:underline">
+          className="w-full text-sm text-info-soft hover:underline">
           {mode === 'login' ? '¿No tienes cuenta? Regístrate' : '¿Ya tienes cuenta? Inicia sesión'}
         </button>
       </form>
