@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { Circle, Group, Image as KImage, Rect, Text } from 'react-konva';
-import { dragging, useLive } from '../../shared/stores/liveStore';
+import { dragging, useLive, type Member } from '../../shared/stores/liveStore';
 import type { GameClient } from '../../shared/realtime/gameClient';
 import { CONDITIONS } from './conditions';
 import { FILES_BASE, useImage } from './SceneMap';
@@ -11,6 +11,12 @@ const colorOf = (id: string, c: string | null) => c ?? FALLBACK[id.charCodeAt(0)
 // Sin ámbar: se confundiría con el dorado del turno.
 const OWNER_COLORS = ['#4F86E0', '#7DBF5A', '#E06FB0', '#3FB8A8', '#E05A47', '#C9C1B0'];
 const GOLD = '#D4A24C';
+
+/** Color de un usuario en el mapa (ping, regla): el de su aro de dueño; el máster, dorado. */
+export function userColor(members: Member[], userId: string): string {
+  const i = members.filter((m) => m.role === 'player').findIndex((m) => m.userId === userId);
+  return i < 0 ? GOLD : OWNER_COLORS[i % OWNER_COLORS.length];
+}
 const ARCANE = '#8B6FE0';
 const hpColor = (ratio: number) => (ratio > 0.5 ? '#4F9D69' : ratio > 0.25 ? '#E0873A' : '#C2412D');
 

@@ -80,6 +80,23 @@ public class GameEvents {
         }
     }
 
+    /**
+     * Evento efímero a un topic, sin {@code seq} ni lock: no forma parte del estado reconstruible,
+     * así que el cliente no lo bufferea ni lo cuenta para detectar huecos (contracts.md §5.1.1).
+     */
+    public void broadcast(UUID gameId, String channel, String type, UUID sceneId, String by, Map<String, Object> payload) {
+        Map<String, Object> ev = new LinkedHashMap<>();
+        ev.put("protocolVersion", 1);
+        ev.put("eventId", UUID.randomUUID().toString());
+        ev.put("type", type);
+        ev.put("gameId", gameId.toString());
+        ev.put("sceneId", sceneId == null ? null : sceneId.toString());
+        ev.put("by", by);
+        ev.put("ts", Instant.now().toString());
+        ev.putAll(payload);
+        broker.convertAndSend("/topic/games/" + gameId + "/" + channel, (Object) ev);
+    }
+
     /** Evento a la cola personal de un usuario: sin {@code seq}, no forma parte del estado reconstruible (§5.1.1). */
     public void sendToUser(String targetUserId, String queue, String type, UUID gameId, UUID by, Map<String, Object> payload) {
         Map<String, Object> ev = new LinkedHashMap<>();

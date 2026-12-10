@@ -38,8 +38,9 @@ Reglas: el oro solo marca lo importante; el morado es de lo que solo ve el mást
 
 ## Lote 4: regla y ping
 
-- [ ] Regla local, sin backend: arrastrar y ver casillas y pies (5 pies por casilla, la diagonal cuenta 1).
-- [ ] Compartir la regla y añadir ping: mensajes efímeros nuevos en `contracts.md`, sin guardar en base.
+- [x] Regla local, sin backend: arrastrar y ver casillas y pies (5 pies por casilla, la diagonal cuenta 1).
+- [x] Compartir la regla y añadir ping: mensajes efímeros nuevos en `contracts.md`, sin guardar en base.
+  Hecho: topic `pointers` y destinos `pointer.ping`/`pointer.ruler` (contracts.md §6.5). Herramientas Mover, Regla (R) y Señalar (P o Alt+clic). El máster empieza con la regla sin compartir para no delatar tokens ocultos.
 
 ## Lote 5: niebla de guerra manual
 

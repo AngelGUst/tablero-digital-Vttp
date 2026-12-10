@@ -130,6 +130,7 @@ El cliente DEBE refrescar de forma proactiva a los 12 minutos (token de 15) y re
 | `/topic/games/{gameId}/scene` | Escena activada | Todos los miembros |
 | `/topic/games/{gameId}/actors` | Resúmenes de actores actualizados | Todos los miembros |
 | `/topic/games/{gameId}/presence` | Altas y bajas de conexión | Todos los miembros |
+| `/topic/games/{gameId}/pointers` | Ping y regla compartida, efímeros y sin `seq` (§6.5) | Todos los miembros |
 
 ### 4.2. Canal máster y colas de usuario
 
@@ -146,8 +147,10 @@ El cliente DEBE refrescar de forma proactiva a los 12 minutos (token de 15) y re
 | `/app/games/{gameId}/tokens.move` | Movimiento intermedio | Máster o dueño del token |
 | `/app/games/{gameId}/tokens.moveEnd` | Posición final | Máster o dueño del token |
 | `/app/games/{gameId}/dice.roll` | Tirada | Miembros con permiso de dados |
+| `/app/games/{gameId}/pointer.ping` | Señalar un punto del mapa (§6.5) | Máster y jugadores |
+| `/app/games/{gameId}/pointer.ruler` | Regla compartida (§6.5) | Máster y jugadores |
 
-No hay más destinos de envío en el MVP. Cualquier otro se rechaza con `UNKNOWN_DESTINATION`.
+No hay más destinos de envío. Cualquier otro se rechaza con `UNKNOWN_DESTINATION`.
 
 ### 4.4. Reglas de nombres
 
@@ -157,8 +160,8 @@ No hay más destinos de envío en el MVP. Cualquier otro se rechaza con `UNKNOWN
 - El parser del servidor DEBE aceptar solo estos patrones:
 
 ```text
-^/topic/games/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/(tokens|initiative|dice|scene|actors|presence|dm)$
-^/app/games/[0-9a-f-]{36}/(tokens\.move|tokens\.moveEnd|dice\.roll)$
+^/topic/games/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/(tokens|initiative|dice|scene|actors|presence|pointers|dm)$
+^/app/games/[0-9a-f-]{36}/(tokens\.move|tokens\.moveEnd|dice\.roll|pointer\.ping|pointer\.ruler)$
 ```
 
 Las colas `/user/**` no se autorizan por `gameId`; el servidor las direcciona por `Principal`.
@@ -173,6 +176,7 @@ Al entrar al tablero, el cliente DEBE suscribirse a:
 - `scene`
 - `actors`
 - `presence`
+- `pointers` (opcional: sin él no se ven pings ni reglas ajenas, pero el estado no queda incompleto)
 - `/dm` solo si su rol es `master`
 - `/user/queue/games/{gameId}/dice`
 - `/user/queue/errors`
@@ -218,6 +222,7 @@ Si falta una suscripción, el estado se considera incompleto y el cliente DEBE m
 - El servidor lo asigna **al publicar**, dentro de un lock por partida, y **después del commit** de la transacción que originó el cambio (p. ej. `@TransactionalEventListener(AFTER_COMMIT)`). Nunca se asigna antes de confirmar.
 - Vive en memoria y se reinicia con el servidor; el cambio de `serverBootId` indica al cliente que debe descartar su `lastSeq`.
 - Los eventos de user queue (`DICE_ROLLED` privado/gm, `ERROR`) no llevan `seq`: no forman parte del estado reconstruible por snapshot.
+- Los eventos del topic `pointers` (`POINTER_PING`, `POINTER_RULER`) tampoco llevan `seq`: son efímeros (§6.5). El cliente no los bufferea durante la sincronización ni los usa para detectar huecos.
 - El cliente NO DEBE asumir que `seq` es contiguo; solo que crece.
 
 #### 5.1.2. `audience`: eventos con variante pública y dm
@@ -494,9 +499,49 @@ Efectos:
 - El evento incluye `requestId` para correlación.
 - Si la persistencia falla, no se difunde y se devuelve `INTERNAL` (retryable).
 
-### 6.4. Peticiones no soportadas
+### 6.4. Peticiones no soportadas (ver §6.5 para las añadidas después)
 
 Cualquier otro `type` o destino de `/app` se rechaza con `UNKNOWN_DESTINATION` o `UNKNOWN_REQUEST_TYPE`. No se difunde nada.
+
+### 6.5. `PING_REQUEST` y `RULER_REQUEST` (señales efímeras)
+
+Señales sobre el mapa que no cambian el estado de la partida: **no se guardan en base**, no llevan `seq`, no van en el snapshot y quien no esté conectado en ese momento no las ve. Se difunden por `/topic/games/{gameId}/pointers`.
+
+```json
+{ "protocolVersion": 1, "requestId": "uuid", "type": "PING_REQUEST", "gameId": "uuid", "sceneId": "uuid", "x": 812.5, "y": 404 }
+```
+
+```json
+{ "protocolVersion": 1, "requestId": "uuid", "type": "RULER_REQUEST", "gameId": "uuid", "sceneId": "uuid",
+  "fromX": 35, "fromY": 35, "toX": 245, "toY": 105 }
+```
+
+Para borrar la regla: `{ ..., "type": "RULER_REQUEST", "sceneId": "uuid", "clear": true }`.
+
+Validación, en este orden:
+
+1. `type` correcto para el destino (`UNKNOWN_REQUEST_TYPE`), `protocolVersion` 1 y `sceneId` presente (`INVALID_PAYLOAD`).
+2. Coordenadas finitas y con `|v| ≤ 1 000 000` (`INVALID_COORDINATES`). Con `clear: true` no se exigen.
+3. Límite de frecuencia (§12, `RATE_LIMITED`).
+4. Miembro (`NOT_MEMBER`) y no espectador (`FORBIDDEN`).
+5. `sceneId` es la escena activa (`SCENE_NOT_ACTIVE`).
+
+Eventos (envelope §5.1 sin `seq` ni `version`; `by` es el userId que señala):
+
+```json
+{ "type": "POINTER_PING", "sceneId": "uuid", "by": "uuid", "x": 812.5, "y": 404 }
+{ "type": "POINTER_RULER", "sceneId": "uuid", "by": "uuid", "fromX": 35, "fromY": 35, "toX": 245, "toY": 105 }
+{ "type": "POINTER_RULER", "sceneId": "uuid", "by": "uuid", "cleared": true }
+```
+
+Reglas del cliente:
+
+- Ignora los eventos cuyo `sceneId` no es su escena activa, y los que lleguen fuera de `LIVE`.
+- Dibuja el ping unos 2 s y lo retira solo.
+- Guarda una regla por usuario. La borra al recibir `cleared` o si deja de actualizarse durante 6 s (su dueño se desconectó a mitad de medida).
+- Envía los tramos de la regla como mucho a 20/s y siempre el último tramo y el borrado.
+- La regla se mide en casillas de centro a centro con distancia de Chebyshev (la diagonal cuenta 1) y 5 pies por casilla. El servidor no calcula distancias.
+- El máster empieza con la regla **sin compartir**, para no delatar la posición de tokens ocultos; puede activarla.
 
 ---
 
@@ -525,6 +570,8 @@ Resumen:
 | `MEMBER_UPDATED` | presence | Rol o datos de miembro |
 | `MEMBER_REMOVED` | presence | Expulsión o partida borrada |
 | `ERROR` | user queue | Error de aplicación |
+| `POINTER_PING` | pointers | Ping de un miembro (efímero, sin `seq`, §6.5) |
+| `POINTER_RULER` | pointers | Regla compartida o su borrado (efímero, sin `seq`, §6.5) |
 
 ### 7.1. `TOKEN_MOVED`
 
@@ -1097,6 +1144,8 @@ Z      := entero 0..999
 | `tokens.move` | 60/s | Usuario (todas las pestañas) | `RATE_LIMITED` |
 | `tokens.moveEnd` | 10/s | Sesión | `RATE_LIMITED` |
 | `dice.roll` | 10/10 s | Usuario | `RATE_LIMITED` |
+| `pointer.ping` | 5/5 s | Usuario | `RATE_LIMITED` |
+| `pointer.ruler` | 30/s | Usuario | `RATE_LIMITED` |
 | `GET /state` | 30/min | Usuario | `429` |
 | `POST /auth/login` | 10/5 min | IP | `429` |
 | `POST /auth/register` | 30/h | IP | `429` |

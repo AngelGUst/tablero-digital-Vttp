@@ -477,6 +477,71 @@ class RealtimeTests {
     }
 
     @Test
+    void pingAndRulerAreRelayedWithoutSeqAndSpectatorsCannotSendThem() throws Exception {
+        Fixture f = game();
+        User watcher = newUser();
+        String code = rest(get("/api/v1/games/" + f.gameId()), f.master(), null).get("inviteCode").asString();
+        rest(post("/api/v1/games/join"), watcher, "{\"inviteCode\":\"%s\",\"role\":\"spectator\"}".formatted(code));
+        BlockingQueue<Object> errs = new LinkedBlockingQueue<>();
+        StompSession master = connect(f.master().token(), "1", errs);
+        StompSession player = connect(f.player().token(), "1", errs);
+        StompSession spec = connect(watcher.token(), "1", errs);
+        String topic = "/topic/games/" + f.gameId() + "/pointers";
+        BlockingQueue<Map<String, Object>> seenByMaster = subscribe(master, topic);
+        BlockingQueue<Map<String, Object>> seenBySpec = subscribe(spec, topic);
+        BlockingQueue<Map<String, Object>> playerErrors = subscribe(player, "/user/queue/errors");
+        BlockingQueue<Map<String, Object>> specErrors = subscribe(spec, "/user/queue/errors");
+        pause();
+        long seqBefore = rest(get("/api/v1/games/" + f.gameId() + "/state"), f.master(), null).get("lastSeq").asLong();
+
+        String app = "/app/games/" + f.gameId() + "/";
+        player.send(app + "pointer.ping", Map.of("protocolVersion", 1, "requestId", "p1", "type", "PING_REQUEST",
+                "sceneId", f.sceneId(), "x", 120.5, "y", 80));
+        for (var q : List.of(seenByMaster, seenBySpec)) {
+            Map<String, Object> ping = next(q);
+            assertThat(ping.get("type")).isEqualTo("POINTER_PING");
+            assertThat(ping.get("by")).isEqualTo(f.player().id());
+            assertThat(ping.get("sceneId")).isEqualTo(f.sceneId());
+            assertThat(((Number) ping.get("x")).doubleValue()).isEqualTo(120.5);
+            assertThat(ping).doesNotContainKey("seq");
+        }
+
+        player.send(app + "pointer.ruler", Map.of("protocolVersion", 1, "requestId", "r1", "type", "RULER_REQUEST",
+                "sceneId", f.sceneId(), "fromX", 35, "fromY", 35, "toX", 245, "toY", 105));
+        Map<String, Object> ruler = next(seenByMaster);
+        assertThat(ruler.get("type")).isEqualTo("POINTER_RULER");
+        assertThat(((Number) ruler.get("toX")).doubleValue()).isEqualTo(245.0);
+        player.send(app + "pointer.ruler", Map.of("protocolVersion", 1, "requestId", "r2", "type", "RULER_REQUEST",
+                "sceneId", f.sceneId(), "clear", true));
+        assertThat(next(seenByMaster).get("cleared")).isEqualTo(true);
+
+        // Errores: coordenadas, escena que no es la activa y espectador.
+        player.send(app + "pointer.ping", Map.of("protocolVersion", 1, "requestId", "p2", "type", "PING_REQUEST",
+                "sceneId", f.sceneId(), "x", 1e12, "y", 0));
+        assertThat(next(playerErrors).get("code")).isEqualTo("INVALID_COORDINATES");
+        player.send(app + "pointer.ping", Map.of("protocolVersion", 1, "requestId", "p3", "type", "PING_REQUEST",
+                "sceneId", UUID.randomUUID().toString(), "x", 1, "y", 1));
+        assertThat(next(playerErrors).get("code")).isEqualTo("SCENE_NOT_ACTIVE");
+        spec.send(app + "pointer.ping", Map.of("protocolVersion", 1, "requestId", "p4", "type", "PING_REQUEST",
+                "sceneId", f.sceneId(), "x", 1, "y", 1));
+        assertThat(next(specErrors).get("code")).isEqualTo("FORBIDDEN");
+
+        // Límite: 5 pings en 5 s.
+        for (int i = 0; i < 6; i++) {
+            player.send(app + "pointer.ping", Map.of("protocolVersion", 1, "requestId", "q" + i, "type", "PING_REQUEST",
+                    "sceneId", f.sceneId(), "x", i, "y", i));
+        }
+        assertThat(next(playerErrors).get("code")).isEqualTo("RATE_LIMITED");
+
+        // Son efímeros: no avanzan el seq de la partida.
+        long seqAfter = rest(get("/api/v1/games/" + f.gameId() + "/state"), f.master(), null).get("lastSeq").asLong();
+        assertThat(seqAfter).isEqualTo(seqBefore);
+        master.disconnect();
+        player.disconnect();
+        spec.disconnect();
+    }
+
+    @Test
     void stateOfForeignGameIs404() throws Exception {
         Fixture f = game();
         User stranger = newUser();

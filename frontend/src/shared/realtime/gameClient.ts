@@ -1,6 +1,7 @@
 import { Client, type IMessage, type StompSubscription } from '@stomp/stompjs';
 import { api, freshAccessToken } from '../api/http';
 import { useLive, type ActorFull, type Roll, type ServerEvent, type Snapshot } from '../stores/liveStore';
+import { usePointers, type Segment } from '../stores/pointerStore';
 
 const BACKOFF_MS = [1000, 2000, 4000, 8000, 16000, 30000];
 const MAX_AUTO_ATTEMPTS = 5;
@@ -22,11 +23,16 @@ export class GameClient {
   private failures = 0;
   private lastSentAt = new Map<string, number>();
   private lastThrottle = 0;
+  private lastRuler = 0;
+  private rulerTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Las herramientas del mapa se reinician una vez por partida, al conocer el rol (no en cada reconexión). */
+  private pointersReady = false;
 
   constructor(private gameId: string) {}
 
   start() {
     this.closed = false;
+    this.pointersReady = false;
     void this.connect();
   }
 
@@ -66,6 +72,10 @@ export class GameClient {
       // StrictMode (start/stop/start) o un reintento pueden haber lanzado otro intento mientras esperábamos.
       if (this.closed || attempt !== this.attempt) return;
       useLive.setState({ role: game.role });
+      if (!this.pointersReady) {
+        usePointers.getState().reset(game.role);
+        this.pointersReady = true;
+      }
 
       const proto = location.protocol === 'https:' ? 'wss' : 'ws';
       const client = new Client({
@@ -105,6 +115,12 @@ export class GameClient {
     }));
     this.subs.push(this.stomp!.subscribe(`/user/queue/games/${this.gameId}/dice`, (m) =>
       useLive.getState().apply(JSON.parse(m.body) as ServerEvent)));
+    // Ping y regla: efímeros, sin seq (§6.5). Lo que llegue antes de estar LIVE se pierde, y da igual.
+    this.subs.push(this.stomp!.subscribe(`${base}/pointers`, (m) => {
+      const live = useLive.getState();
+      if (live.conn !== 'LIVE') return;
+      usePointers.getState().apply(JSON.parse(m.body) as ServerEvent, live.sceneId, live.selfId);
+    }));
 
     // Suscribirse ANTES del snapshot para no perder eventos de la ventana; se bufferean.
     live.setConn('SYNCING');
@@ -242,6 +258,40 @@ export class GameClient {
         x,
         y,
         rotation: 0,
+      }),
+    });
+  }
+
+  /** Señala un punto del mapa a toda la mesa (§6.5). */
+  sendPing(x: number, y: number) {
+    const live = useLive.getState();
+    if (live.conn !== 'LIVE' || !this.stomp?.connected || !live.sceneId) return;
+    this.stomp.publish({
+      destination: `/app/games/${this.gameId}/pointer.ping`,
+      body: JSON.stringify({ protocolVersion: 1, requestId: crypto.randomUUID(), type: 'PING_REQUEST', gameId: this.gameId, sceneId: live.sceneId, x, y }),
+    });
+  }
+
+  /** Regla compartida: los tramos intermedios se limitan a 20/s; el borrado (null) siempre se envía. */
+  sendRuler(seg: Segment | null) {
+    const live = useLive.getState();
+    if (live.conn !== 'LIVE' || !this.stomp?.connected || !live.sceneId) return;
+    if (this.rulerTimer) clearTimeout(this.rulerTimer);
+    this.rulerTimer = null;
+    if (seg) {
+      const wait = 50 - (performance.now() - this.lastRuler);
+      // Si toca esperar, se envía el último tramo al acabar la espera: así el extremo final siempre llega.
+      if (wait > 0) {
+        this.rulerTimer = setTimeout(() => this.sendRuler(seg), wait);
+        return;
+      }
+      this.lastRuler = performance.now();
+    }
+    this.stomp.publish({
+      destination: `/app/games/${this.gameId}/pointer.ruler`,
+      body: JSON.stringify({
+        protocolVersion: 1, requestId: crypto.randomUUID(), type: 'RULER_REQUEST', gameId: this.gameId, sceneId: live.sceneId,
+        ...(seg ?? { clear: true }),
       }),
     });
   }

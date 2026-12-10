@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api, ApiError } from '../../shared/api/http';
 import type { GameClient } from '../../shared/realtime/gameClient';
 import { percentile, useLive } from '../../shared/stores/liveStore';
+import { usePointers, type Tool } from '../../shared/stores/pointerStore';
 import { PresenceBadge } from './PresenceBadge';
 
 /** Herramientas de diagnóstico: solo con ?dev en la URL. */
@@ -17,6 +18,35 @@ function Stats({ label, v }: { label: string; v: number[] }) {
     <div className="font-mono">
       {label}: p50 {percentile(v, 50).toFixed(0)} · p95 {percentile(v, 95).toFixed(0)} · máx {Math.max(...v).toFixed(0)} ms
       <span className="text-muted"> (n={v.length})</span>
+    </div>
+  );
+}
+
+const TOOLS: [Tool, string, string, string][] = [
+  ['select', '✋', 'Mover', 'Seleccionar y mover (Esc)'],
+  ['ruler', '📏', 'Regla', 'Medir distancias: arrastra sobre el mapa (R)'],
+  ['ping', '📍', 'Señalar', 'Señalar un punto a la mesa (P, o Alt+clic)'],
+];
+
+/** Herramientas del mapa. El espectador solo mide en local: no puede compartir ni señalar. */
+function MapTools({ canPoint }: { canPoint: boolean }) {
+  const tool = usePointers((s) => s.tool);
+  const share = usePointers((s) => s.shareRuler);
+  const { setTool, setShareRuler } = usePointers.getState();
+  return (
+    <div className="flex items-center gap-1" role="toolbar" aria-label="Herramientas del mapa">
+      {TOOLS.filter(([k]) => canPoint || k !== 'ping').map(([k, icon, label, title]) => (
+        <button key={k} title={title} aria-pressed={tool === k} onClick={() => setTool(k)}
+          className={`rounded px-2 py-2 text-sm font-medium ${tool === k ? 'bg-edge ring-1 ring-gold' : 'bg-panel-2 hover:bg-edge'}`}>
+          <span aria-hidden>{icon}</span> <span className="max-sm:sr-only">{label}</span>
+        </button>
+      ))}
+      {tool === 'ruler' && canPoint && (
+        <label className="flex items-center gap-1 px-1 text-xs text-muted" title="Los demás ven tu regla mientras mides">
+          <input type="checkbox" checked={share} onChange={(e) => setShareRuler(e.target.checked)} className="accent-gold" />
+          Compartir
+        </label>
+      )}
     </div>
   );
 }
@@ -58,6 +88,7 @@ export function LiveHud({ gameId, client, compact }: { gameId: string; client: G
             {attempts > 5 && <button className="underline" onClick={() => client.retry()}>Reintentar</button>}
           </span>
         )}
+        <MapTools canPoint={role !== 'spectator'} />
         {role === 'master' && <button className={btn} onClick={() => void addToken()}>+ Token</button>}
         {DEV && !compact && <button className={btn} onClick={() => client.simulateDrop()}>Simular caída</button>}
       </div>

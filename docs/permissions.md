@@ -231,6 +231,8 @@ Columnas:
 | Enviar `tokens.moveEnd` | ✅ | ✅ (token propio, no bloqueado) | ❌ | ❌ |
 | Enviar `dice.roll` público | ✅ | ✅ | ✅ | ✅ |
 | Enviar `dice.roll` privado/gm | ✅ | ✅ | ✅ | ❌ |
+| Enviar `pointer.ping` / `pointer.ruler` (escena activa) | ✅ | ✅ | ✅ | ❌ |
+| Recibir pings y reglas ajenas (`pointers`) | ✅ | ✅ | ✅ | ✅ |
 | Pedir snapshot | ✅ | ✅ | ✅ | ✅ |
 | Recibir tokens ocultos en snapshot | ✅ | ❌ | ❌ | ❌ |
 
@@ -625,6 +627,9 @@ Se usan los códigos de `docs/contracts.md` §11. Diferencias clave:
 | P-39 | Asset referenciado | `DELETE /files/{id}` | `409 ASSET_IN_USE` |
 | P-40 | Jugador | Mueve token oculto | `TOKEN_NOT_FOUND` |
 | P-41 | Jugador | Duplica un token | `403` |
+| P-42 | Jugador | Envía `pointer.ping` en la escena activa | Todos reciben `POINTER_PING` sin `seq`; `lastSeq` no cambia |
+| P-43 | Espectador | Envía `pointer.ping` | `ERROR FORBIDDEN`, sin difusión |
+| P-44 | Jugador | Envía `pointer.ping` de otra escena | `ERROR SCENE_NOT_ACTIVE` |
 
 Estos casos DEBEN existir como tests de integración (REST + STOMP) antes de cerrar la Fase 3.
 

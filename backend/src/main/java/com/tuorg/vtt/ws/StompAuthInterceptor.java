@@ -30,9 +30,9 @@ import com.tuorg.vtt.game.GameService;
 public class StompAuthInterceptor implements ChannelInterceptor {
 
     private static final String UUID_RE = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-    static final Pattern TOPIC = Pattern.compile("^/topic/games/(" + UUID_RE + ")/(tokens|initiative|dice|scene|actors|presence|dm)$");
+    static final Pattern TOPIC = Pattern.compile("^/topic/games/(" + UUID_RE + ")/(tokens|initiative|dice|scene|actors|presence|pointers|dm)$");
     static final Pattern USER_DICE = Pattern.compile("^/user/queue/games/(" + UUID_RE + ")/dice$");
-    static final Pattern SEND = Pattern.compile("^/app/games/(" + UUID_RE + ")/(tokens\\.move|tokens\\.moveEnd|dice\\.roll)$");
+    static final Pattern SEND = Pattern.compile("^/app/games/(" + UUID_RE + ")/(tokens\\.move|tokens\\.moveEnd|dice\\.roll|pointer\\.ping|pointer\\.ruler)$");
 
     private static final String ATTR_EXPIRES = "expiresAt";
 

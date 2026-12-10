@@ -497,6 +497,7 @@ Topics (suscripción):
 /topic/games/{gameId}/scene       escena activada
 /topic/games/{gameId}/actors      cambios de ficha visibles
 /topic/games/{gameId}/presence    altas/bajas de conexión
+/topic/games/{gameId}/pointers    ping y regla compartida (efímeros, sin seq; contracts.md §6.5)
 ```
 
 Colas de usuario:
@@ -512,6 +513,8 @@ Envío (solo lo que necesita latencia):
 /app/games/{gameId}/tokens.move
 /app/games/{gameId}/tokens.moveEnd
 /app/games/{gameId}/dice.roll
+/app/games/{gameId}/pointer.ping
+/app/games/{gameId}/pointer.ruler
 ```
 
 Todo lo demás (crear/editar/borrar tokens, actores, escenas, iniciativa) va por **REST** y el servidor difunde el evento por STOMP. Regla: una sola ruta de validación por mutación.
