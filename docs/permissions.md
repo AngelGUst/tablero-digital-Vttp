@@ -161,6 +161,7 @@ Columnas:
 | Ver conjuros/inventario ajenos | ✅ | — | ❌ | ❌ |
 | Ver HP/CA de PCs del grupo | ✅ | ✅ | ✅ | ✅ |
 | Ver HP de monstruos/NPCs | ✅ | ❌ | Según `settings.showMonsterHp` | Según `settings.showMonsterHp` |
+| Daño/curación/temporales y salvación contra muerte | ✅ | ✅ (su PJ) | ❌ | ❌ |
 
 - El jugador puede crear más de un PC; todos quedan a su nombre.
 - El máster puede crear fichas de cualquier tipo y asignarlas a un jugador.
@@ -663,6 +664,9 @@ Se usan los códigos de `docs/contracts.md` §11. Diferencias clave:
 | P-51 | Jugador | Tira otra vez la misma entrada | `409 ALREADY_ROLLED` |
 | P-52 | No miembro | `POST /initiative/{id}/roll` | `404` |
 | P-53 | Jugador | `POST /games/{id}/combat/roll-pending` | `403` |
+| P-54 | Jugador | `POST /actors/{id}/hp` de su PJ | `200`; temporales primero |
+| P-55 | Jugador | `POST /actors/{id}/hp` de otro PJ o de un monstruo | `403` |
+| P-56 | Dueño | `POST /actors/{id}/death-save` con su PJ a 0 PG | `200`; tirada pública; 409 `NOT_DYING` si tiene PG |
 
 Estos casos DEBEN existir como tests de integración (REST + STOMP) antes de cerrar la Fase 3.
 

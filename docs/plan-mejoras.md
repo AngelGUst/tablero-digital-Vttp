@@ -63,8 +63,8 @@ Reglas: el oro solo marca lo importante; el morado es de lo que solo ve el mást
 - [x] Aviso "¡Combate! Tira iniciativa" a cada jugador, una tirada por personaje, con ventaja o desventaja; tirada pública en el registro.
 - [x] Monstruos y PNJ tiran solos; el máster ve quién falta y puede "Tirar por los que faltan".
 - [x] Orden automático (valor, Destreza, azar), ronda 1 y cartel "Es tu turno". Los refuerzos del bestiario entran solos.
-- [ ] Daño y curación rápidos sobre el token (los PG temporales primero).
-- [ ] Tiradas de salvación contra muerte.
+- [x] Daño, curación y PG temporales rápidos en la ficha rápida y en el panel del token (los temporales primero; sin conflictos de versión).
+- [x] Salvaciones contra muerte: tirada pública, éxitos y fallos, crítico a 0 PG, muerte por daño masivo, 20 natural, estable.
 
 ## Después
 

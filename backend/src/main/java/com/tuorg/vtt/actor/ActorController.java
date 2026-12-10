@@ -38,6 +38,18 @@ public class ActorController {
         return actors.update(id, uid(jwt), req);
     }
 
+    /** Daño, curación o PG temporales sobre el valor actual (sin versión). */
+    @PostMapping("/actors/{id}/hp")
+    public ActorFull hp(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody HpRequest req) {
+        return actors.applyHp(id, uid(jwt), req);
+    }
+
+    /** Salvación contra muerte de un PJ a 0 PG: la tira el servidor y se ve en el registro de dados. */
+    @PostMapping("/actors/{id}/death-save")
+    public ActorFull deathSave(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody(required = false) DeathSaveRequest req) {
+        return actors.deathSave(id, uid(jwt), req == null ? null : req.mode());
+    }
+
     @DeleteMapping("/actors/{id}")
     public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         actors.delete(id, uid(jwt));

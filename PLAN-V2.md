@@ -418,6 +418,7 @@ Notas:
   "alignment": "NG",
   "abilities": { "str": 8, "dex": 14, "con": 12, "int": 16, "wis": 11, "cha": 10 },
   "hp": { "current": 20, "max": 20, "temp": 0 },
+  "deathSaves": { "successes": 0, "failures": 0 },
   "ac": 13,
   "speed": 30,
   "initiativeBonus": 2,
@@ -744,6 +745,8 @@ Base: `/api/v1`. Errores con `ProblemDetail` (RFC 7807) + `code` estable + `corr
 | GET | `/actors/{id}` | miembro | Filtrado |
 | PATCH | `/actors/{id}` | máster / dueño | Merge Patch + `version` |
 | DELETE | `/actors/{id}` | máster / dueño | |
+| POST | `/actors/{id}/hp` | máster / dueño del PJ | `kind` damage/heal/temp, `amount` 0–9999, `critical`. Sobre el valor actual, sin `version`. El daño gasta primero los temporales; un PJ a 0 PG empieza salvaciones (`data.deathSaves`); daño a 0 PG suma 1 fallo (2 si crítico); daño sobrante ≥ máximo, muerte |
+| POST | `/actors/{id}/death-save` | máster / dueño del PJ | `mode`. d20 público: 10+ éxito, 1 dos fallos, 20 recupera 1 PG. 409 `NOT_DYING` si no está a 0 PG, o ya estable o muerto |
 | GET | `/games/{id}/initiative` | miembro | |
 | POST | `/games/{id}/initiative` | máster | Añadir entrada; sin `value`, el servidor tira 1d20 + mod. de DES + `initiativeBonus` de la ficha |
 | PATCH | `/initiative/{id}` | máster | Valor, nombre, orden |

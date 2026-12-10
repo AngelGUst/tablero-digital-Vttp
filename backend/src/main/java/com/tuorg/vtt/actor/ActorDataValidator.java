@@ -80,6 +80,14 @@ public final class ActorDataValidator {
                 }
             }
         }
+        JsonNode ds = d.path("deathSaves");
+        if (!ds.isMissingNode()) {
+            if (!ds.isObject()) errors.add("data.deathSaves: debe ser un objeto");
+            else {
+                intIn(ds, "successes", 0, 3, errors, "data.deathSaves.");
+                intIn(ds, "failures", 0, 3, errors, "data.deathSaves.");
+            }
+        }
         list(d, "spells", errors, (item, path) -> {
             text(item, "name", 100, errors, path + ".", true);
             intIn(item, "level", 0, 9, errors, path + ".");

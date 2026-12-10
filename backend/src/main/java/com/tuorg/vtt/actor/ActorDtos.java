@@ -42,6 +42,14 @@ public final class ActorDtos {
             UUID ownerId,
             JsonNode data) {}
 
+    /** Combate ágil: {@code damage}, {@code heal} o {@code temp} (fija los PG temporales). */
+    public record HpRequest(
+            @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Pattern(regexp = "damage|heal|temp") String kind,
+            @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Min(0) @jakarta.validation.constraints.Max(9999) Integer amount,
+            Boolean critical) {}
+
+    public record DeathSaveRequest(String mode) {}
+
     /** Para el cuerpo de un 409: la ficha actual tal y como la ve quien la pidió. */
     public static Map<String, Object> conflict(Object current) { return Map.of("current", current); }
 }

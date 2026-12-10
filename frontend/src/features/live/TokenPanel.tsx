@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api, ApiError } from '../../shared/api/http';
 import { useLive } from '../../shared/stores/liveStore';
 import { CONDITIONS } from './conditions';
+import { HpControls } from './HpControls';
 
 const SIZES = [[1, 'Mediano'], [2, 'Grande'], [3, 'Enorme'], [4, 'Gargantuesco']] as const;
 
@@ -11,6 +12,7 @@ export function TokenPanel({ gameId, className = '' }: { gameId: string; classNa
   const token = useLive((s) => (s.selectedId ? s.tokens[s.selectedId] : undefined));
   const members = useLive((s) => s.members);
   const actors = useLive((s) => s.actors);
+  const linked = useLive((s) => (s.selectedId && s.tokens[s.selectedId]?.actorId ? s.actorsFull[s.tokens[s.selectedId].actorId!] : undefined));
   const grid = useLive((s) => s.scene?.gridSize ?? 70);
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -75,6 +77,7 @@ export function TokenPanel({ gameId, className = '' }: { gameId: string; classNa
       <div className="font-title font-semibold">Token{!token.visible && <span className="text-arcane"> · oculto</span>}</div>
       <input key={token.id + token.name} defaultValue={token.name} maxLength={200} className={field}
         onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== token.name) void patch({ name: v }); }} />
+      {linked && <HpControls key={linked.id} actor={linked} />}
       <label className="block">
         <span className="text-xs text-muted">Dueño (puede moverlo)</span>
         <select className={field} value={token.ownerId ?? ''}

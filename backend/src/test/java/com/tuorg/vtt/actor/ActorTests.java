@@ -80,6 +80,53 @@ class ActorTests {
             {"type":"monster","name":"Goblin","data":{"hp":{"current":7,"max":7,"temp":0},"ac":15,"notes":"stat block secreto"}}""";
 
     @Test
+    void quickDamageHealTempAndDeathSaves() throws Exception {
+        F f = fixture();
+        String aria = ok(call(post("/api/v1/games/" + f.gid() + "/actors"), f.alice(), ARIA)).get("id").asString();
+        String hp = "/api/v1/actors/" + aria + "/hp", save = "/api/v1/actors/" + aria + "/death-save";
+        java.util.function.Function<JsonNode, String> show = a -> a.get("data").get("hp").get("current").asInt() + "/"
+                + a.get("data").get("hp").get("temp").asInt() + " " + a.get("data").path("deathSaves").path("successes").asInt(-1)
+                + "-" + a.get("data").path("deathSaves").path("failures").asInt(-1);
+
+        assertThat(show.apply(ok(call(post(hp), f.alice(), "{\"kind\":\"temp\",\"amount\":5}")))).isEqualTo("20/5 -1--1");
+        assertThat(show.apply(ok(call(post(hp), f.alice(), "{\"kind\":\"damage\",\"amount\":8}")))).isEqualTo("17/0 -1--1"); // temporales primero
+        assertThat(st(call(post(hp), f.bob(), "{\"kind\":\"damage\",\"amount\":1}"))).isEqualTo(403);
+        assertThat(st(call(post(hp), f.spec(), "{\"kind\":\"damage\",\"amount\":1}"))).isEqualTo(403);
+        assertThat(st(call(post(hp), user(), "{\"kind\":\"damage\",\"amount\":1}"))).isEqualTo(404);
+        assertThat(st(call(post(hp), f.master(), "{\"kind\":\"golpe\",\"amount\":1}"))).isEqualTo(400);
+        assertThat(st(call(post(save), f.alice(), null))).isEqualTo(409); // con PG no hay salvaciones
+
+        // Cae a 0: salvaciones contra muerte hasta estabilizarse, morir o sacar un 20.
+        assertThat(show.apply(ok(call(post(hp), f.master(), "{\"kind\":\"damage\",\"amount\":30}")))).isEqualTo("0/0 0-0");
+        JsonNode a = null;
+        for (int i = 0; i < 5; i++) {
+            MvcResult r = call(post(save), f.alice(), "{\"mode\":\"advantage\"}");
+            if (st(r) == 409) break;
+            a = ok(r);
+            int cur = a.get("data").get("hp").get("current").asInt();
+            int sx = a.get("data").path("deathSaves").path("successes").asInt(0), fx = a.get("data").path("deathSaves").path("failures").asInt(0);
+            assertThat(cur == 1 || sx + fx > 0).as(show.apply(a)).isTrue();
+            if (cur == 1) break;
+        }
+        assertThat(a).isNotNull();
+        assertThat(st(call(post(save), f.bob(), null))).isEqualTo(403);
+
+        // Curar lo devuelve en sí; daño a 0 PG suma fallos (crítico, dos); daño masivo, muerte.
+        int before = a.get("data").get("hp").get("current").asInt(); // 1 si sacó un 20
+        assertThat(show.apply(ok(call(post(hp), f.master(), "{\"kind\":\"heal\",\"amount\":5}")))).isEqualTo((before + 5) + "/0 -1--1");
+        ok(call(post(hp), f.master(), "{\"kind\":\"damage\",\"amount\":%d}".formatted(before)));
+        ok(call(post(hp), f.master(), "{\"kind\":\"damage\",\"amount\":5}"));
+        assertThat(show.apply(ok(call(post(hp), f.master(), "{\"kind\":\"damage\",\"amount\":1,\"critical\":true}")))).isEqualTo("0/0 0-2");
+        assertThat(show.apply(ok(call(post(hp), f.master(), "{\"kind\":\"damage\",\"amount\":20}")))).isEqualTo("0/0 0-3");
+        assertThat(st(call(post(save), f.alice(), null))).isEqualTo(409);
+
+        // Un monstruo simplemente queda a 0, sin salvaciones; el jugador no puede tocar sus PG.
+        String gob = ok(call(post("/api/v1/games/" + f.gid() + "/actors"), f.master(), GOBLIN)).get("id").asString();
+        assertThat(st(call(post("/api/v1/actors/" + gob + "/hp"), f.alice(), "{\"kind\":\"damage\",\"amount\":3}"))).isEqualTo(403);
+        assertThat(show.apply(ok(call(post("/api/v1/actors/" + gob + "/hp"), f.master(), "{\"kind\":\"damage\",\"amount\":10}")))).isEqualTo("0/0 -1--1");
+    }
+
+    @Test
     void creationRulesByRole() throws Exception {
         F f = fixture();
         JsonNode aria = ok(call(post("/api/v1/games/" + f.gid() + "/actors"), f.alice(), ARIA));

@@ -39,8 +39,11 @@ public class ActorService {
     private final GameEvents events;
     private final TokenService tokens;
     private final JsonMapper json;
+    private final com.tuorg.vtt.dice.DiceService dice;
 
-    public ActorService(JdbcClient jdbc, GameService games, GameEvents events, TokenService tokens, JsonMapper json) {
+    public ActorService(JdbcClient jdbc, GameService games, GameEvents events, TokenService tokens, JsonMapper json,
+                        com.tuorg.vtt.dice.DiceService dice) {
+        this.dice = dice;
         this.jdbc = jdbc;
         this.games = games;
         this.events = events;
@@ -137,6 +140,106 @@ public class ActorService {
         if (req.ownerId() != null) tokens.actorChanged(actorId, after.ownerId(), false);
         publishUpdated(after, userId);
         return full(after, master, showMonsterHp(after.gameId()));
+    }
+
+    // ---------- combate ágil: PG y salvaciones contra muerte ----------
+
+    /**
+     * Daño, curación o PG temporales, aplicados en el servidor sobre el valor actual (sin {@code version}: dos personas
+     * pueden dar daño a la vez sin pisarse). El daño gasta primero los temporales. Un PJ que cae a 0 empieza a hacer
+     * salvaciones contra muerte; el daño a 0 PG suma fallos (2 si es crítico); si el daño sobrante iguala el máximo,
+     * muere en el acto.
+     */
+    @Transactional
+    public ActorFull applyHp(UUID actorId, UUID userId, HpRequest req) {
+        Row r = lockForCombat(actorId, userId);
+        tools.jackson.databind.node.ObjectNode data = (tools.jackson.databind.node.ObjectNode) r.data().deepCopy();
+        if (!(data.get("hp") instanceof tools.jackson.databind.node.ObjectNode hp) || !hp.path("max").isInt()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "NO_HP", "La ficha no tiene puntos de golpe máximos.");
+        }
+        int max = hp.path("max").asInt(), current = hp.path("current").asInt(max), temp = hp.path("temp").asInt(0);
+        int amount = req.amount();
+        boolean pc = "pc".equals(r.type());
+        switch (req.kind()) {
+            case "temp" -> temp = amount; // no se suman: se elige el nuevo valor
+            case "heal" -> {
+                if (amount > 0) {
+                    if (current == 0) data.remove("deathSaves"); // vuelve en sí
+                    current = Math.min(max, current + amount);
+                }
+            }
+            default -> { // damage
+                int absorbed = Math.min(temp, amount);
+                temp -= absorbed;
+                int rest = amount - absorbed;
+                if (rest > 0 && current > 0) {
+                    int overflow = rest - current;
+                    current = Math.max(0, current - rest);
+                    if (current == 0 && pc) setDeathSaves(data, 0, overflow >= max ? 3 : 0);
+                } else if (rest > 0 && pc) { // ya estaba a 0
+                    int[] ds = deathSaves(data);
+                    if (ds[1] < 3) setDeathSaves(data, ds[0] >= 3 ? 0 : ds[0], rest >= max ? 3 : ds[1] + (Boolean.TRUE.equals(req.critical()) ? 2 : 1));
+                }
+            }
+        }
+        hp.put("current", current);
+        hp.put("temp", temp);
+        return saveCombat(r, data, userId);
+    }
+
+    /** Salvación contra muerte: d20 público; 10+ éxito, 1 dos fallos, 20 recupera 1 PG. Tres éxitos: estable. */
+    @Transactional
+    public ActorFull deathSave(UUID actorId, UUID userId, String mode) {
+        Row r = lockForCombat(actorId, userId);
+        tools.jackson.databind.node.ObjectNode data = (tools.jackson.databind.node.ObjectNode) r.data().deepCopy();
+        int[] ds = deathSaves(data);
+        if (!"pc".equals(r.type()) || data.path("hp").path("current").asInt(1) != 0 || ds[0] >= 3 || ds[1] >= 3) {
+            throw new ApiException(HttpStatus.CONFLICT, "NOT_DYING", "Solo un personaje a 0 PG, ni estable ni muerto, hace salvaciones contra muerte.");
+        }
+        String m = mode == null || "normal".equals(mode) ? null : mode;
+        if (m != null && !m.equals("advantage") && !m.equals("disadvantage")) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Modo de tirada no válido.");
+        }
+        var expr = com.tuorg.vtt.dice.DiceExpression.parse("d20");
+        Map<String, Object> result = m == null ? expr.roll() : expr.rollWith(m);
+        int d20 = ((Number) result.get("total")).intValue();
+        if (d20 == 20) {
+            data.remove("deathSaves");
+            ((tools.jackson.databind.node.ObjectNode) data.get("hp")).put("current", 1);
+        } else if (d20 == 1) setDeathSaves(data, ds[0], Math.min(3, ds[1] + 2));
+        else if (d20 >= 10) setDeathSaves(data, ds[0] + 1, ds[1]);
+        else setDeathSaves(data, ds[0], ds[1] + 1);
+        dice.logPublic(r.gameId(), userId, actorId, "d20 (salvación contra muerte)", result);
+        return saveCombat(r, data, userId);
+    }
+
+    /** El máster o el dueño del PJ; bloquea la fila para aplicar cambios sobre el valor actual. */
+    private Row lockForCombat(UUID actorId, UUID userId) {
+        Row r = find(actorId);
+        String role = games.roleOf(r.gameId(), userId);
+        if (!"master".equals(role) && !("pc".equals(r.type()) && userId.equals(r.ownerId()))) {
+            throw forbidden("No puedes cambiar los PG de esta ficha.");
+        }
+        jdbc.sql("SELECT id FROM vtt.actors WHERE id = :a FOR UPDATE").param("a", actorId).query(UUID.class).single();
+        return find(actorId);
+    }
+
+    private ActorFull saveCombat(Row r, JsonNode data, UUID userId) {
+        ActorDataValidator.validate(data);
+        jdbc.sql("UPDATE vtt.actors SET data = CAST(:d AS jsonb), version = version + 1 WHERE id = :id")
+                .param("d", data.toString()).param("id", r.id()).update();
+        Row after = find(r.id());
+        publishUpdated(after, userId);
+        return full(after, "master".equals(games.roleOf(r.gameId(), userId)), showMonsterHp(r.gameId()));
+    }
+
+    private static int[] deathSaves(JsonNode data) {
+        JsonNode d = data.path("deathSaves");
+        return new int[] { d.path("successes").asInt(0), d.path("failures").asInt(0) };
+    }
+
+    private static void setDeathSaves(tools.jackson.databind.node.ObjectNode data, int successes, int failures) {
+        data.putObject("deathSaves").put("successes", Math.min(3, successes)).put("failures", Math.min(3, failures));
     }
 
     @Transactional
