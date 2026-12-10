@@ -17,10 +17,13 @@ public final class InitiativeDtos {
     /** Estado de la iniciativa tal y como lo ve un rol (contracts.md §7.9). */
     public record InitiativeView(Integer round, UUID turnId, boolean turnHidden, List<EntryDto> entries) {}
 
-    /** {@code name} es opcional si se indica un token (se toma el del token). */
+    /**
+     * {@code name} es opcional si se indica un token (se toma el del token). Sin {@code value}, el servidor tira
+     * 1d20 + modificador de Destreza + bono de iniciativa de la ficha (la del token o {@code actorId}).
+     */
     public record AddEntryRequest(
             @Size(min = 1, max = 200) String name,
-            @NotNull @Min(-100) @Max(1000) Integer value,
+            @Min(-100) @Max(1000) Integer value,
             UUID tokenId,
             UUID actorId) {}
 

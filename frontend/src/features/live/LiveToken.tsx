@@ -1,7 +1,9 @@
 import { memo } from 'react';
-import { Circle, Group, Rect, Text } from 'react-konva';
+import { Circle, Group, Image as KImage, Rect, Text } from 'react-konva';
 import { dragging, useLive } from '../../shared/stores/liveStore';
 import type { GameClient } from '../../shared/realtime/gameClient';
+import { CONDITIONS } from './conditions';
+import { FILES_BASE, useImage } from './SceneMap';
 
 const FALLBACK = ['#E05A47', '#E8A33D', '#7DBF5A', '#3FB8A8', '#4F86E0', '#A06FE0', '#E06FB0', '#C9C1B0'];
 const colorOf = (id: string, c: string | null) => c ?? FALLBACK[id.charCodeAt(0) % FALLBACK.length];
@@ -45,6 +47,7 @@ export const LiveToken = memo(function LiveToken({ id, client }: { id: string; c
     if (entry.tokenId) return entry.tokenId === id;
     return !!entry.actorId && s.tokens[id]?.actorId === entry.actorId;
   });
+  const img = useImage(token?.imageKey ? `${FILES_BASE}/${token.imageKey}` : null);
   if (!token) return null;
 
   const send = (x: number, y: number, end: boolean) => {
@@ -52,8 +55,12 @@ export const LiveToken = memo(function LiveToken({ id, client }: { id: string; c
     if (sceneId) client.sendMove(sceneId, id, x, y, end);
   };
 
-  const center = GRID / 2;
+  // Tamaño en píxeles de escena (1×1 = una casilla; 2×2 = criatura Grande…).
+  const w = token.width, h = token.height;
+  const cx = w / 2, cy = h / 2, r = Math.min(w, h) / 2;
   const ratio = hp && hp.max > 0 ? Math.min(1, Math.max(0, hp.current / hp.max)) : null;
+  const icons = token.conditions.map((c) => CONDITIONS[c]?.icon).filter(Boolean).join('');
+  const fontSize = Math.max(12, Math.round(r * 0.4));
 
   return (
     <Group
@@ -77,25 +84,36 @@ export const LiveToken = memo(function LiveToken({ id, client }: { id: string; c
       }}
     >
       {isTurn && (
-        <Circle x={center} y={center} radius={center} stroke={GOLD} strokeWidth={5} shadowColor={GOLD}
-          shadowBlur={18} listening={false} />
+        <Circle x={cx} y={cy} radius={r} stroke={GOLD} strokeWidth={5} shadowColor={GOLD} shadowBlur={18} listening={false} />
       )}
       {ownerColor && (
-        <Circle x={center} y={center} radius={center - 4} stroke={ownerColor} strokeWidth={4}
-          listening={false} perfectDrawEnabled={false} />
+        <Circle x={cx} y={cy} radius={r - 4} stroke={ownerColor} strokeWidth={4} listening={false} perfectDrawEnabled={false} />
       )}
-      <Circle x={center} y={center} radius={center - 7} fill={colorOf(id, token.color)}
+      <Circle x={cx} y={cy} radius={r - 7} fill={colorOf(id, token.color)}
         stroke={selected ? '#6CB4D1' : canMove ? '#fff' : '#888'} strokeWidth={selected ? 5 : 2} perfectDrawEnabled={false} />
-      <Text x={0} y={center - 8} width={GRID} align="center" text={token.name} fontSize={14}
-        fontStyle="bold" fill="#fff" listening={false} />
+      {img ? (
+        // Imagen recortada en círculo; el nombre va debajo para no taparla.
+        <Group clipFunc={(ctx) => ctx.arc(cx, cy, r - 9, 0, Math.PI * 2)} listening={false}>
+          <KImage image={img} x={cx - r + 9} y={cy - r + 9} width={(r - 9) * 2} height={(r - 9) * 2} />
+        </Group>
+      ) : (
+        <Text x={0} y={cy - fontSize / 2} width={w} align="center" text={token.name} fontSize={fontSize}
+          fontStyle="bold" fill="#fff" listening={false} />
+      )}
+      {img && (
+        <Text x={-w / 2} y={h + 2} width={w * 2} align="center" text={token.name} fontSize={13} fontStyle="bold"
+          fill="#fff" shadowColor="#000" shadowBlur={4} listening={false} />
+      )}
       {!token.visible && (
-        <Circle x={center} y={center} radius={center - 2} stroke={ARCANE} strokeWidth={3} dash={[8, 5]}
-          listening={false} />
+        <Circle x={cx} y={cy} radius={r - 2} stroke={ARCANE} strokeWidth={3} dash={[8, 5]} listening={false} />
+      )}
+      {icons && (
+        <Text x={-w / 2} y={-16} width={w * 2} align="center" text={icons} fontSize={14} listening={false} />
       )}
       {ratio !== null && (
-        <Group x={8} y={GRID - 11} listening={false}>
-          <Rect width={GRID - 16} height={8} fill="#14110F" stroke="#000" strokeWidth={1} cornerRadius={3} />
-          {ratio > 0 && <Rect width={(GRID - 16) * ratio} height={8} fill={hpColor(ratio)} cornerRadius={3} />}
+        <Group x={cx - r + 8} y={cy + r - 11} listening={false}>
+          <Rect width={2 * r - 16} height={8} fill="#14110F" stroke="#000" strokeWidth={1} cornerRadius={3} />
+          {ratio > 0 && <Rect width={(2 * r - 16) * ratio} height={8} fill={hpColor(ratio)} cornerRadius={3} />}
         </Group>
       )}
     </Group>

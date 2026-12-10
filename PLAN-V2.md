@@ -664,7 +664,7 @@ Z ∈ [0,999] (opcional; el signo va en el operador)
 - Límite: 10 tiradas / 10 s por sesión.
 - `visibility`: `public` → topic; `private` → solo emisor; `gm` → emisor y máster (user queues).
 - La tirada se persiste en `dice_rolls` antes de difundir. Si la persistencia falla, no se difunde.
-- Ventaja/desventaja no se automatiza en el MVP: el jugador tira dos veces o usa `2d20` y lee.
+- Ventaja/desventaja: campo `mode` de la petición, solo con un único d20 (`docs/contracts.md` §6.3).
 
 ### 6.9. Permisos (aplicados en servidor)
 
@@ -729,7 +729,7 @@ Base: `/api/v1`. Errores con `ProblemDetail` (RFC 7807) + `code` estable + `corr
 | POST | `/scenes/{id}/activate` | máster | Persiste y difunde |
 | GET | `/scenes/{id}/tokens` | miembro | Filtrado por rol |
 | POST | `/scenes/{id}/tokens` | máster | |
-| PATCH | `/tokens/{id}` | máster | Nombre, visible, lock, z, color; el movimiento va por WS |
+| PATCH | `/tokens/{id}` | máster | Nombre, visible, lock, z, color, tamaño (`width`/`height`), imagen (`imageKey`, asset de la partida), `conditions`; el movimiento va por WS |
 | DELETE | `/tokens/{id}` | máster | |
 | POST | `/tokens/{id}/duplicate` | máster | Copia a su lado con nombre numerado; copia la ficha si es PNJ/monstruo (PG al máximo) |
 | GET | `/games/{id}/actors` | miembro | Resumen o completo según rol |
@@ -738,7 +738,7 @@ Base: `/api/v1`. Errores con `ProblemDetail` (RFC 7807) + `code` estable + `corr
 | PATCH | `/actors/{id}` | máster / dueño | Merge Patch + `version` |
 | DELETE | `/actors/{id}` | máster / dueño | |
 | GET | `/games/{id}/initiative` | miembro | |
-| POST | `/games/{id}/initiative` | máster | Añadir entrada |
+| POST | `/games/{id}/initiative` | máster | Añadir entrada; sin `value`, el servidor tira 1d20 + mod. de DES + `initiativeBonus` de la ficha |
 | PATCH | `/initiative/{id}` | máster | Valor, nombre, orden |
 | DELETE | `/initiative/{id}` | máster | |
 | PUT | `/games/{id}/initiative/order` | máster | Reordenar en bloque |

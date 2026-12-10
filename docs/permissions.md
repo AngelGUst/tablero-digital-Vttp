@@ -127,7 +127,7 @@ Columnas:
 | Mover token propio | ✅ | ✅ (si no está bloqueado) | ❌ | ❌ |
 | Mover token ajeno | ✅ | ❌ | ❌ | ❌ |
 | Mover token bloqueado | ✅ | ❌ | ❌ | ❌ |
-| Editar nombre, imagen, color, tamaño | ✅ | ❌ | ❌ | ❌ |
+| Editar nombre, imagen, color, tamaño, condiciones | ✅ | ❌ | ❌ | ❌ |
 | Cambiar `visible` | ✅ | ❌ | ❌ | ❌ |
 | Cambiar `locked` | ✅ | ❌ | ❌ | ❌ |
 | Cambiar `zIndex` | ✅ | ❌ | ❌ | ❌ |

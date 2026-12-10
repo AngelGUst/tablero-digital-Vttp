@@ -36,9 +36,10 @@ export function ActorsPanel({ gameId }: { gameId: string }) {
   }
 
   function toInitiative(id: string, name: string) {
-    const raw = window.prompt(`Iniciativa de ${name}:`);
-    if (raw === null || raw.trim() === '' || Number.isNaN(Number(raw))) return;
-    void run(() => api(`/games/${gameId}/initiative`, { method: 'POST', body: JSON.stringify({ name, value: Number(raw), actorId: id }) }));
+    const raw = window.prompt(`Iniciativa de ${name} (vacío = tirar con su ficha):`);
+    if (raw === null || Number.isNaN(Number(raw))) return;
+    const value = raw.trim() === '' ? undefined : Number(raw);
+    void run(() => api(`/games/${gameId}/initiative`, { method: 'POST', body: JSON.stringify({ name, value, actorId: id }) }));
   }
 
   const btn = 'rounded bg-panel-2 px-2 py-1 text-xs hover:bg-edge';

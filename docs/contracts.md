@@ -272,9 +272,12 @@ Reglas:
   "version": 43,
   "layer": "tokens",
   "ownerId": "3f1d2c3b-4a59-4687-9b0a-1c2d3e4f5a6b",
-  "updatedAt": "2026-12-05T18:00:00.123Z"
+  "updatedAt": "2026-12-05T18:00:00.123Z",
+  "conditions": ["poisoned", "prone"]
 }
 ```
+
+`conditions` (añadido en 2026-12): condiciones de 5e del token, sin duplicados y ordenadas. Valores: `blinded`, `charmed`, `deafened`, `exhaustion`, `frightened`, `grappled`, `incapacitated`, `invisible`, `paralyzed`, `petrified`, `poisoned`, `prone`, `restrained`, `stunned`, `unconscious`, `concentration`.
 
 Convenciones: origen arriba-izquierda, píxeles de escena, rotación en grados sentido horario, `zIndex` mayor = encima.
 
@@ -466,9 +469,12 @@ Destino: `/app/games/{gameId}/dice.roll`
   "gameId": "uuid",
   "expression": "1d20+3",
   "visibility": "public",
-  "actorId": "uuid-o-null"
+  "actorId": "uuid-o-null",
+  "mode": "advantage"
 }
 ```
+
+`mode` es opcional (añadido en 2026-12): `advantage` o `disadvantage`, solo con una expresión de un único d20 (`d20`, `1d20+3`…); si no, `INVALID_EXPRESSION`. El servidor tira dos d20: `result.terms[0].values` lleva los dos, `result.terms[0].kept` el que cuenta, `result.mode` el modo y `total = kept + modifier`.
 
 Validaciones:
 
@@ -573,7 +579,7 @@ Mismo payload que `TOKEN_MOVED`, con `type = TOKEN_MOVE_END`.
 
 Mismo sobre con `type = TOKEN_UPDATED` y `token` completo.
 
-- Cambios estructurales: `visible`, `locked`, `zIndex`, `color`, `width`, `height`, `name`, `imageKey`, `actorId`.
+- Cambios estructurales: `visible`, `locked`, `zIndex`, `color`, `width`, `height`, `name`, `imageKey`, `actorId`, `conditions`. Cada uno sube la `version` del token.
 - No se usa para movimiento; para eso están `TOKEN_MOVED`/`TOKEN_MOVE_END`.
 
 ### 7.5. `TOKEN_DELETED`
@@ -1005,7 +1011,7 @@ Z      := entero 0..999
 - Sin espacios internos; se permite recortar espacios al inicio/fin.
 - Longitud máxima de la expresión: 100 caracteres.
 - Solo un término de dados en el MVP. `2d6+1d8+3` se rechaza (`INVALID_EXPRESSION`).
-- No se soportan ventaja/desventaja, keep/drop, explosiones ni rerolls en el MVP.
+- Ventaja y desventaja se piden con `mode` (§6.3), no en la expresión. No se soportan keep/drop, explosiones ni rerolls.
 
 ### 10.2. Resolución
 

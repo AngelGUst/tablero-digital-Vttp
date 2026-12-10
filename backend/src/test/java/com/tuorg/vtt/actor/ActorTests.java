@@ -223,6 +223,47 @@ class ActorTests {
         assertThat(st(call(post("/api/v1/tokens/" + tid + "/duplicate"), user(), null))).isEqualTo(404);
     }
 
+    @Test
+    void tokenSizeAndConditions() throws Exception {
+        F f = fixture();
+        JsonNode tok = ok(call(post("/api/v1/games/" + f.gid() + "/tokens"), f.master(), "{\"name\":\"Ogro\"}"));
+        String tid = tok.get("id").asString();
+        JsonNode big = ok(call(patch("/api/v1/tokens/" + tid), f.master(),
+                "{\"width\":140,\"height\":140,\"conditions\":[\"prone\",\"poisoned\",\"prone\"]}"));
+        assertThat(big.get("width").asDouble()).isEqualTo(140);
+        assertThat(big.get("conditions").toString()).isEqualTo("[\"poisoned\",\"prone\"]"); // sin duplicados y ordenadas
+        assertThat(big.get("version").asLong()).isGreaterThan(tok.get("version").asLong());
+        assertThat(st(call(patch("/api/v1/tokens/" + tid), f.master(), "{\"conditions\":[\"borracho\"]}"))).isEqualTo(400);
+        assertThat(st(call(patch("/api/v1/tokens/" + tid), f.master(), "{\"width\":5}"))).isEqualTo(400);
+        assertThat(st(call(patch("/api/v1/tokens/" + tid), f.alice(), "{\"conditions\":[\"prone\"]}"))).isEqualTo(403);
+        // El duplicado conserva tamaño y condiciones.
+        JsonNode copy = ok(call(post("/api/v1/tokens/" + tid + "/duplicate"), f.master(), null));
+        assertThat(copy.get("width").asDouble()).isEqualTo(140);
+        assertThat(copy.get("conditions").size()).isEqualTo(2);
+    }
+
+    @Test
+    void initiativeIsRolledWhenNoValueIsGiven() throws Exception {
+        F f = fixture();
+        // DES 18 (+4) y bono +2: el resultado está entre 7 y 26.
+        String quick = ok(call(post("/api/v1/games/" + f.gid() + "/actors"), f.master(),
+                "{\"type\":\"npc\",\"name\":\"Rápida\",\"data\":{\"abilities\":{\"dex\":18},\"initiativeBonus\":2}}")).get("id").asString();
+        String tid = ok(call(post("/api/v1/games/" + f.gid() + "/tokens"), f.master(), "{\"name\":\"Rápida\"}")).get("id").asString();
+        ok(call(patch("/api/v1/tokens/" + tid), f.master(), "{\"actorId\":\"%s\"}".formatted(quick)));
+        for (int i = 0; i < 20; i++) {
+            JsonNode byToken = ok(call(post("/api/v1/games/" + f.gid() + "/initiative"), f.master(), "{\"tokenId\":\"%s\"}".formatted(tid)));
+            assertThat(byToken.get("value").asInt()).isBetween(7, 26);
+            ok(call(delete("/api/v1/initiative/" + byToken.get("id").asString()), f.master(), null));
+        }
+        JsonNode byActor = ok(call(post("/api/v1/games/" + f.gid() + "/initiative"), f.master(), "{\"actorId\":\"%s\",\"name\":\"R\"}".formatted(quick)));
+        assertThat(byActor.get("value").asInt()).isBetween(7, 26);
+        JsonNode plain = ok(call(post("/api/v1/games/" + f.gid() + "/initiative"), f.master(), "{\"name\":\"Sin ficha\"}"));
+        assertThat(plain.get("value").asInt()).isBetween(1, 20);
+        // Con valor explícito se respeta.
+        assertThat(ok(call(post("/api/v1/games/" + f.gid() + "/initiative"), f.master(), "{\"name\":\"Fijo\",\"value\":12}"))
+                .get("value").asInt()).isEqualTo(12);
+    }
+
     private JsonNode find(JsonNode arr, String name) {
         for (JsonNode n : arr) if (name.equals(n.get("name").asString())) return n;
         throw new AssertionError("no está " + name);

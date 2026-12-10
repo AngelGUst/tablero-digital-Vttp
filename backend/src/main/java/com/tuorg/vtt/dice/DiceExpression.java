@@ -32,6 +32,28 @@ public record DiceExpression(int count, int sides, int modifier) {
         return new DiceExpression(count, Integer.parseInt(m.group(2)), mod);
     }
 
+    /** Ventaja y desventaja solo tienen sentido con un único d20. */
+    public boolean singleD20() { return count == 1 && sides == 20; }
+
+    /**
+     * Ventaja ({@code advantage}) o desventaja ({@code disadvantage}): dos d20 y se queda el mayor o el menor.
+     * {@code values} lleva los dos; {@code kept} el que cuenta y {@code mode} cuál se pidió.
+     */
+    public Map<String, Object> rollWith(String mode) {
+        int a = RANDOM.nextInt(20) + 1, b = RANDOM.nextInt(20) + 1;
+        int kept = "advantage".equals(mode) ? Math.max(a, b) : Math.min(a, b);
+        Map<String, Object> term = new LinkedHashMap<>();
+        term.put("sides", 20);
+        term.put("values", List.of(a, b));
+        term.put("kept", kept);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("terms", List.of(term));
+        result.put("modifier", modifier);
+        result.put("total", kept + modifier);
+        result.put("mode", mode);
+        return result;
+    }
+
     /** Tira los dados: {@code terms}, {@code modifier} y {@code total} (§5.7). */
     public Map<String, Object> roll() {
         List<Integer> values = new ArrayList<>(count);

@@ -198,8 +198,12 @@ export class GameClient {
 
   /** La tirada la hace el servidor; el cliente solo pide la expresión y la visibilidad (§6.3). */
   sendRoll(expression: string, visibility: 'public' | 'private' | 'gm', actorId?: string) {
-    if (useLive.getState().conn !== 'LIVE' || !this.stomp?.connected) return;
-    useLive.getState().setError(null);
+    const live = useLive.getState();
+    if (live.conn !== 'LIVE' || !this.stomp?.connected) return;
+    live.setError(null);
+    // La ventaja/desventaja elegida se aplica a la siguiente tirada de 1d20 y se gasta.
+    const mode = live.rollMode && /^\s*1?d20([+-]\d+)?\s*$/i.test(expression) ? live.rollMode : null;
+    if (mode) live.setRollMode(null);
     this.stomp.publish({
       destination: `/app/games/${this.gameId}/dice.roll`,
       body: JSON.stringify({
@@ -210,6 +214,7 @@ export class GameClient {
         expression,
         visibility,
         actorId: actorId ?? null,
+        ...(mode ? { mode } : {}),
       }),
     });
   }

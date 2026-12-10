@@ -74,23 +74,37 @@ public class InitiativeService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "La ficha no existe en esta partida.");
         }
         if (name == null || name.isEmpty()) throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Falta el nombre.");
+        int value = req.value() != null ? req.value() : rollInitiative(req.actorId(), req.tokenId());
 
         // Se coloca por valor descendente: delante de la primera entrada con valor menor.
         List<Row> rows = load(gameId).rows();
         int at = rows.size();
         for (int i = 0; i < rows.size(); i++) {
-            if (rows.get(i).dto().value() < req.value()) { at = i; break; }
+            if (rows.get(i).dto().value() < value) { at = i; break; }
         }
         UUID id = jdbc.sql("""
                 INSERT INTO vtt.initiative (game_id, actor_id, token_id, name, value, order_index)
                 VALUES (:g, :a, :t, :n, :v, -1) RETURNING id
                 """).param("g", gameId).param("a", req.actorId()).param("t", req.tokenId()).param("n", name)
-                .param("v", req.value()).query(UUID.class).single();
+                .param("v", value).query(UUID.class).single();
         List<UUID> order = new ArrayList<>(rows.stream().map(r -> r.dto().id()).toList());
         order.add(at, id);
         renumber(order);
         republish(gameId, userId);
         return load(gameId).rows().stream().map(Row::dto).filter(e -> e.id().equals(id)).findFirst().orElseThrow();
+    }
+
+    /** 1d20 + mod. de Destreza + bono de iniciativa de la ficha indicada o de la del token; sin ficha, 1d20. */
+    private int rollInitiative(UUID actorId, UUID tokenId) {
+        UUID actor = actorId != null ? actorId : tokenId == null ? null
+                : jdbc.sql("SELECT actor_id FROM vtt.tokens WHERE id = :t").param("t", tokenId)
+                        .query((rs, n) -> rs.getObject("actor_id", UUID.class)).list().stream().findFirst().orElse(null);
+        int bonus = actor == null ? 0 : jdbc.sql("""
+                SELECT floor((COALESCE((data #>> '{abilities,dex}')::int, 10) - 10) / 2.0)::int
+                       + COALESCE((data ->> 'initiativeBonus')::int, 0)
+                FROM vtt.actors WHERE id = :a
+                """).param("a", actor).query(Integer.class).optional().orElse(0);
+        return Math.max(-100, Math.min(1000, java.util.concurrent.ThreadLocalRandom.current().nextInt(1, 21) + bonus));
     }
 
     @Transactional

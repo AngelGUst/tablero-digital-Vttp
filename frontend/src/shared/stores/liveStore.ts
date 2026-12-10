@@ -14,6 +14,8 @@ export interface LiveToken {
   locked: boolean;
   ownerId: string | null;
   actorId: string | null;
+  imageKey: string | null;
+  conditions: string[];
   version: number;
 }
 
@@ -39,10 +41,13 @@ export interface Roll {
   userId: string;
   userName: string;
   expression: string;
-  result: { terms: { sides: number; values: number[] }[]; modifier: number; total: number };
+  /** Con ventaja/desventaja: {@code values} trae los dos d20 y {@code kept} el que cuenta. */
+  result: { terms: { sides: number; values: number[]; kept?: number }[]; modifier: number; total: number; mode?: RollMode };
   visibility: 'public' | 'private' | 'gm';
   createdAt: string;
 }
+
+export type RollMode = 'advantage' | 'disadvantage';
 
 export interface Hp {
   current: number;
@@ -132,6 +137,8 @@ interface LiveState {
   openActorId: string | null;
   rolls: Roll[];
   lastError: { code: string; message: string } | null;
+  /** Ventaja o desventaja para la próxima tirada de 1d20 (se gasta al tirar). */
+  rollMode: RollMode | null;
   tokens: Record<string, LiveToken>;
   maxSeq: number;
   bootId: string | null;
@@ -140,6 +147,7 @@ interface LiveState {
   remoteLatency: number[];
   echoLatency: number[];
   select: (id: string | null) => void;
+  setRollMode: (m: RollMode | null) => void;
   addRolls: (r: Roll[]) => void;
   setActorFull: (a: ActorFull) => void;
   openActor: (id: string | null) => void;
@@ -174,6 +182,7 @@ export const useLive = create<LiveState>((set, get) => ({
   openActorId: null,
   rolls: [],
   lastError: null,
+  rollMode: null,
   tokens: {},
   maxSeq: 0,
   bootId: null,
@@ -181,6 +190,7 @@ export const useLive = create<LiveState>((set, get) => ({
   remoteLatency: [],
   echoLatency: [],
   select: (id) => set({ selectedId: id }),
+  setRollMode: (rollMode) => set({ rollMode }),
   openActor: (id) => set({ openActorId: id }),
   setActorFull: (a) =>
     set((s) => {

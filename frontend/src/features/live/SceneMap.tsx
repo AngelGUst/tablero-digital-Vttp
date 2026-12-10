@@ -5,7 +5,7 @@ import { useLive } from '../../shared/stores/liveStore';
 /** Base de las URLs públicas de archivos. En producción: https://files.<dominio> (VITE_FILES_BASE). */
 export const FILES_BASE: string = import.meta.env.VITE_FILES_BASE ?? '/files';
 
-function useImage(url: string | null) {
+export function useImage(url: string | null) {
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   useEffect(() => {
     setImg(null);

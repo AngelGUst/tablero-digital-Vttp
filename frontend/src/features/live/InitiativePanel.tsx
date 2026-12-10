@@ -34,7 +34,8 @@ export function InitiativePanel({ gameId, className = '' }: { gameId: string; cl
     const form = e.currentTarget;
     const d = new FormData(form);
     const name = String(d.get('name') ?? '').trim();
-    const value = Number(d.get('value'));
+    const raw = String(d.get('value') ?? '').trim();
+    const value = raw === '' ? undefined : Number(raw); // vacío: el servidor tira 1d20 + Destreza + bono
     if (Number.isNaN(value) || (!name && !selected)) return;
     void run(async () => {
       await api(`/games/${gameId}/initiative`, {
@@ -91,11 +92,11 @@ export function InitiativePanel({ gameId, className = '' }: { gameId: string; cl
                 </button>
               </div>
               <form onSubmit={add} className="flex gap-1 border-t border-edge pt-2">
-                <input name="value" type="number" required placeholder="Valor" aria-label="Valor de iniciativa" className="w-14 rounded bg-bg px-1" />
+                <input name="value" type="number" placeholder="🎲" title="Vacío: tira 1d20 + Destreza + bono de iniciativa de la ficha" aria-label="Valor de iniciativa (vacío para tirar)" className="w-14 rounded bg-bg px-1" />
                 <input name="name" placeholder={selected ? `Nombre (vacío = ${selected.name})` : 'Nombre'} maxLength={200} className="min-w-0 flex-1 rounded bg-bg px-1" />
                 <button className={btn}>Añadir</button>
               </form>
-              <p className="text-xs text-muted">Sin nombre, se añade el token seleccionado.</p>
+              <p className="text-xs text-muted">Sin nombre, se añade el token seleccionado. Sin valor, se tira con su ficha.</p>
             </>
           )}
           {error && <p role="alert" className="text-xs text-blood-soft">{error}</p>}

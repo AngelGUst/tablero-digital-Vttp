@@ -75,7 +75,7 @@ public class TokenService {
                 INSERT INTO vtt.tokens (scene_id, name, x, y, color, visible, owner_id)
                 VALUES (:s, :n, :x, :y, :c, :v, :o)
                 RETURNING id, scene_id, actor_id, name, image_key, x, y, width, height, rotation, color, visible, locked,
-                          z_index, version, layer, owner_id, updated_at
+                          z_index, version, layer, owner_id, updated_at, conditions
                 """).param("s", sceneId).param("n", req.name().trim())
                 .param("x", req.x() == null ? 0 : req.x()).param("y", req.y() == null ? 0 : req.y())
                 .param("c", req.color()).param("v", visible).param("o", req.ownerId())
@@ -110,13 +110,33 @@ public class TokenService {
                 }
                 col(tokenId, "actor_id", req.actorId());
             } else if (Boolean.TRUE.equals(req.clearActor())) col(tokenId, "actor_id", null);
+            if (req.width() != null) col(tokenId, "width", req.width());
+            if (req.height() != null) col(tokenId, "height", req.height());
+            if (req.imageKey() != null) {
+                // Solo imágenes subidas a esta partida (permissions.md §8: nada de assets de otra partida).
+                if (jdbc.sql("SELECT count(*) FROM vtt.assets WHERE object_key = :k AND game_id = :g AND kind IN ('token', 'map')")
+                        .param("k", req.imageKey()).param("g", gameId).query(Long.class).single() == 0) {
+                    throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "La imagen no pertenece a esta partida.");
+                }
+                col(tokenId, "image_key", req.imageKey());
+            } else if (Boolean.TRUE.equals(req.clearImage())) col(tokenId, "image_key", null);
+            if (req.conditions() != null) {
+                List<String> conds = req.conditions().stream().distinct().sorted().toList();
+                if (!TokenDtos.CONDITIONS.containsAll(conds)) {
+                    throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Condición desconocida.");
+                }
+                jdbc.sql("UPDATE vtt.tokens SET conditions = :c WHERE id = :t")
+                        .param("c", conds.toArray(String[]::new)).param("t", tokenId).update();
+            }
             if (req.ownerId() != null) col(tokenId, "owner_id", req.ownerId());
             else if (Boolean.TRUE.equals(req.clearOwner())) col(tokenId, "owner_id", null);
+            jdbc.sql("UPDATE vtt.tokens SET version = version + 1 WHERE id = :t").param("t", tokenId).update();
             TokenDto after = read(tokenId);
             State s = cache.get(tokenId);
             if (s != null) {
                 s.ownerId = after.ownerId(); s.locked = after.locked(); s.visible = after.visible();
                 s.actorId = after.actorId();
+                s.version = after.version();
                 s.actorOwnerId = after.actorId() == null ? null : jdbc.sql("SELECT owner_id FROM vtt.actors WHERE id = :a")
                         .param("a", after.actorId()).query((rs, n) -> rs.getObject("owner_id", UUID.class)).list().getFirst();
             }
@@ -170,12 +190,12 @@ public class TokenService {
         UUID gameId = gameOfToken(tokenId, userId);
         TokenDto t = jdbc.sql("""
                 INSERT INTO vtt.tokens (scene_id, actor_id, name, image_key, x, y, width, height, rotation, color, visible,
-                                        locked, z_index, layer, owner_id)
+                                        locked, z_index, layer, owner_id, conditions)
                 SELECT scene_id, :a, :n, image_key, x + width, y, width, height, rotation, color, visible,
-                       locked, z_index, layer, owner_id
+                       locked, z_index, layer, owner_id, conditions
                 FROM vtt.tokens WHERE id = :t
                 RETURNING id, scene_id, actor_id, name, image_key, x, y, width, height, rotation, color, visible, locked,
-                          z_index, version, layer, owner_id, updated_at
+                          z_index, version, layer, owner_id, updated_at, conditions
                 """).param("a", actorId).param("n", name).param("t", tokenId).query((rs, n) -> map(rs)).single();
         events.publishAfterCommit(gameId, t.visible() ? "tokens" : "dm", "TOKEN_CREATED", t.sceneId(), userId.toString(),
                 t.version(), Map.of("token", t));
@@ -210,7 +230,7 @@ public class TokenService {
     private TokenDto read(UUID tokenId) {
         return jdbc.sql("""
                 SELECT id, scene_id, actor_id, name, image_key, x, y, width, height, rotation, color, visible, locked,
-                       z_index, version, layer, owner_id, updated_at
+                       z_index, version, layer, owner_id, updated_at, conditions
                 FROM vtt.tokens WHERE id = :t
                 """).param("t", tokenId).query((rs, n) -> map(rs)).single();
     }
@@ -331,7 +351,7 @@ public class TokenService {
     public List<TokenDto> listForScene(UUID sceneId, boolean includeHidden) {
         return new ArrayList<>(jdbc.sql("""
                 SELECT id, scene_id, actor_id, name, image_key, x, y, width, height, rotation, color, visible, locked,
-                       z_index, version, layer, owner_id, updated_at
+                       z_index, version, layer, owner_id, updated_at, conditions
                 FROM vtt.tokens WHERE scene_id = :s AND (visible OR :all) ORDER BY z_index, created_at
                 """).param("s", sceneId).param("all", includeHidden).query((rs, n) -> map(rs)).list());
     }
@@ -349,6 +369,6 @@ public class TokenService {
                 rs.getDouble("x"), rs.getDouble("y"), rs.getDouble("width"), rs.getDouble("height"),
                 rs.getDouble("rotation"), rs.getString("color"), rs.getBoolean("visible"), rs.getBoolean("locked"),
                 rs.getInt("z_index"), rs.getLong("version"), rs.getString("layer"), rs.getObject("owner_id", UUID.class),
-                rs.getTimestamp("updated_at").toInstant());
+                rs.getTimestamp("updated_at").toInstant(), List.of((String[]) rs.getArray("conditions").getArray()));
     }
 }

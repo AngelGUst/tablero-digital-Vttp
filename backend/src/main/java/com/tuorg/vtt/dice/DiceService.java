@@ -28,6 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class DiceService {
 
     private static final Set<String> VISIBILITIES = Set.of("public", "private", "gm");
+    private static final Set<String> MODES = Set.of("advantage", "disadvantage");
 
     private final JdbcClient jdbc;
     private final GameService games;
@@ -68,7 +69,12 @@ public class DiceService {
             throw new WsException("ACTOR_NOT_FOUND", "Ficha no encontrada.");
         }
 
-        Map<String, Object> result = expr.roll();
+        String mode = req.mode() == null || "normal".equals(req.mode()) ? null : req.mode();
+        if (mode != null && !MODES.contains(mode)) throw new WsException("INVALID_PAYLOAD", "Modo de tirada no válido.");
+        if (mode != null && !expr.singleD20()) {
+            throw new WsException("INVALID_EXPRESSION", "La ventaja y la desventaja solo se aplican a una tirada de 1d20.");
+        }
+        Map<String, Object> result = mode == null ? expr.roll() : expr.rollWith(mode);
         String normalized = req.expression().trim();
         RollDto roll;
         try {

@@ -45,7 +45,7 @@ export function LiveGame({ gameId, selfId }: { gameId: string; selfId: string })
             <ScenePanel gameId={gameId} />
             <ActorsPanel gameId={gameId} />
           </div>
-          <TokenPanel className="absolute bottom-3 right-3 w-64" />
+          <TokenPanel gameId={gameId} className="absolute bottom-3 right-3 max-h-[calc(45%-1rem)] w-64 overflow-y-auto" />
           <DicePanel client={client} className="absolute bottom-20 left-3 w-72" />
           <InitiativePanel gameId={gameId} className="absolute left-3 top-32 w-64" />
           <QuickSheet client={client} onOpenSheet={openActor} />
@@ -84,7 +84,7 @@ function BottomTabs({ gameId, client, onOpenSheet }: { gameId: string; client: G
           <ActorsPanel gameId={gameId} />
           <ScenePanel gameId={gameId} />
         </div>
-        <TokenPanel className={show('token')} />
+        <TokenPanel gameId={gameId} className={show('token')} />
       </div>
       <nav className="pointer-events-auto flex gap-1 border-t border-edge bg-panel p-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
         {tabs.filter(([, , shown]) => shown).map(([k, label]) => (

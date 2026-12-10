@@ -116,7 +116,8 @@ class InitiativeTests {
         assertThat(st(call(post("/api/v1/games/" + f.gid() + "/initiative"), f.player(), "{\"name\":\"X\",\"value\":1}"))).isEqualTo(403);
         assertThat(st(call(post("/api/v1/games/" + f.gid() + "/initiative/next"), f.player(), null))).isEqualTo(403);
         assertThat(st(call(get("/api/v1/games/" + f.gid() + "/initiative"), user(), null))).isEqualTo(404);
-        assertThat(st(call(post("/api/v1/games/" + f.gid() + "/initiative"), f.master(), "{\"name\":\"X\"}"))).isEqualTo(400); // falta valor
+        // Sin valor, el servidor tira 1d20 (sin ficha, sin modificador).
+        assertThat(ok(call(post("/api/v1/games/" + f.gid() + "/initiative"), f.master(), "{\"name\":\"X\"}")).get("value").asInt()).isBetween(1, 20);
     }
 
     @Test

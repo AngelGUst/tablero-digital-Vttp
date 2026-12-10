@@ -1,6 +1,8 @@
 package com.tuorg.vtt.token;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import jakarta.validation.constraints.DecimalMax;
@@ -14,7 +16,13 @@ public final class TokenDtos {
 
     public record TokenDto(UUID id, UUID sceneId, UUID actorId, String name, String imageKey, double x, double y,
                            double width, double height, double rotation, String color, boolean visible, boolean locked,
-                           int zIndex, long version, String layer, UUID ownerId, Instant updatedAt) {}
+                           int zIndex, long version, String layer, UUID ownerId, Instant updatedAt,
+                           List<String> conditions) {}
+
+    /** Condiciones de 5e que admite un token (más concentración). */
+    public static final Set<String> CONDITIONS = Set.of("blinded", "charmed", "deafened", "exhaustion", "frightened",
+            "grappled", "incapacitated", "invisible", "paralyzed", "petrified", "poisoned", "prone", "restrained",
+            "stunned", "unconscious", "concentration");
 
     public record CreateTokenRequest(
             @NotBlank @Size(max = 200) String name,
@@ -33,7 +41,12 @@ public final class TokenDtos {
             UUID ownerId,
             Boolean clearOwner,
             UUID actorId,
-            Boolean clearActor) {}
+            Boolean clearActor,
+            @DecimalMin("10") @DecimalMax("2000") Double width,
+            @DecimalMin("10") @DecimalMax("2000") Double height,
+            @Size(max = 500) String imageKey,
+            Boolean clearImage,
+            @Size(max = 16) List<String> conditions) {}
 
     /** Petición de movimiento por WebSocket (contracts.md §6.1). */
     public record MoveRequest(Integer protocolVersion, String requestId, String type, UUID gameId, UUID sceneId,

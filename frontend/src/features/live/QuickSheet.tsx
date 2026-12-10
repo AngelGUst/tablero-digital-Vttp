@@ -3,6 +3,7 @@ import { api, ApiError } from '../../shared/api/http';
 import type { GameClient } from '../../shared/realtime/gameClient';
 import { useLive, type ActorFull } from '../../shared/stores/liveStore';
 import { ABILITIES, ABILITY_LABEL, SKILLS, mod, signed } from './actorSchema';
+import { RollModeToggle } from './DicePanel';
 
 type Tab = 'checks' | 'saves' | 'skills';
 
@@ -82,6 +83,7 @@ export function QuickSheet({ client, onOpenSheet, docked = false }: { client: Ga
         {!docked && <button className={chip} aria-label="Minimizar" onClick={() => setOpen(false)}>▾</button>}
       </div>
 
+      <RollModeToggle />
       <div className="flex gap-1">
         {([['checks', 'Atributos'], ['saves', 'Salvaciones'], ['skills', 'Habilidades']] as const).map(([k, label]) => (
           <button key={k} className={`rounded px-2 py-0.5 text-xs ${tab === k ? 'bg-edge ring-1 ring-gold' : 'bg-panel-2 hover:bg-edge'}`} onClick={() => setTab(k)}>{label}</button>

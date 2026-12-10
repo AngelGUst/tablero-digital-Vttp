@@ -2,6 +2,7 @@ package com.tuorg.vtt.files;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import java.awt.image.BufferedImage;
@@ -123,6 +124,28 @@ class FileUploadTests {
         assertThat(status(upload(master, g, "map", "grande.png", "image/png", png(9000, 10, 0)))).isEqualTo(400);
         byte[] huge = new byte[(2 << 20) + 1];
         assertThat(status(upload(master, g, "token", "t.png", "image/png", huge))).isEqualTo(413);
+    }
+
+    @Test
+    void tokenImageMustBelongToTheGame() throws Exception {
+        U master = user();
+        String g = game(master), other = game(master);
+        String mine = json.readTree(upload(master, g, "token", "t.png", "image/png", png(64, 64, 0x123456))
+                .getResponse().getContentAsString()).get("key").asString();
+        String foreign = json.readTree(upload(master, other, "token", "t.png", "image/png", png(64, 64, 0x654321))
+                .getResponse().getContentAsString()).get("key").asString();
+        String tok = json.readTree(mvc.perform(post("/api/v1/games/" + g + "/tokens").header("Authorization", "Bearer " + master.token())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"T\"}")).andReturn().getResponse().getContentAsString())
+                .get("id").asString();
+        MvcResult ok = mvc.perform(patch("/api/v1/tokens/" + tok).header("Authorization", "Bearer " + master.token())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"imageKey\":\"%s\"}".formatted(mine))).andReturn();
+        assertThat(status(ok)).isEqualTo(200);
+        assertThat(json.readTree(ok.getResponse().getContentAsString()).get("imageKey").asString()).isEqualTo(mine);
+        assertThat(status(mvc.perform(patch("/api/v1/tokens/" + tok).header("Authorization", "Bearer " + master.token())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"imageKey\":\"%s\"}".formatted(foreign))).andReturn())).isEqualTo(400);
+        MvcResult cleared = mvc.perform(patch("/api/v1/tokens/" + tok).header("Authorization", "Bearer " + master.token())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"clearImage\":true}")).andReturn();
+        assertThat(json.readTree(cleared.getResponse().getContentAsString()).get("imageKey").isNull()).isTrue();
     }
 
     @Test

@@ -29,12 +29,12 @@ Reglas: el oro solo marca lo importante; el morado es de lo que solo ve el mást
 
 | Tarea | Qué hay que tocar |
 |---|---|
-| Tamaños 2x2 y 3x3 | `width`/`height` ya están en la base: añadirlos a `PATCH /tokens/{id}` y dibujarlos |
-| Imagen en el token | `image_key` y la subida de tipo `token` ya existen: añadirlo al `PATCH` y dibujarlo |
+| ✅ Tamaños 2x2 a 4x4 | `width`/`height` ya están en la base: añadirlos a `PATCH /tokens/{id}` y dibujarlos |
+| ✅ Imagen en el token | `image_key` y la subida de tipo `token` ya existen: añadirlo al `PATCH` y dibujarlo |
 | ✅ Duplicar token | `POST /tokens/{id}/duplicate`: copia la ficha de PNJ/monstruo con PG al máximo; un PJ no se copia |
-| Condiciones como iconos | Migración nueva en `tokens`, `PATCH` y dibujo; lista fija de condiciones 5e |
-| Tirar iniciativa al añadir | El servidor tira `1d20 + initiativeBonus` |
-| Ventaja y desventaja | Campo opcional en la petición de tirada; el servidor tira dos d20 |
+| ✅ Condiciones como iconos | Migración nueva en `tokens`, `PATCH` y dibujo; lista fija de condiciones 5e |
+| ✅ Tirar iniciativa al añadir | El servidor tira `1d20 + initiativeBonus` |
+| ✅ Ventaja y desventaja | Campo opcional en la petición de tirada; el servidor tira dos d20 |
 
 ## Lote 4: regla y ping
 

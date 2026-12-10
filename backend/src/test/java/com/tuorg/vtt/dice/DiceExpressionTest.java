@@ -14,6 +14,27 @@ import org.junit.jupiter.params.provider.ValueSource;
 class DiceExpressionTest {
 
     @Test
+    void advantageKeepsTheHigherAndDisadvantageTheLower() {
+        DiceExpression d20 = DiceExpression.parse("d20+3");
+        assertThat(d20.singleD20()).isTrue();
+        assertThat(DiceExpression.parse("2d20").singleD20()).isFalse();
+        for (int i = 0; i < 200; i++) {
+            for (String mode : List.of("advantage", "disadvantage")) {
+                Map<String, Object> r = d20.rollWith(mode);
+                @SuppressWarnings("unchecked")
+                Map<String, Object> term = ((List<Map<String, Object>>) r.get("terms")).getFirst();
+                @SuppressWarnings("unchecked")
+                List<Integer> values = (List<Integer>) term.get("values");
+                int expected = mode.equals("advantage") ? Math.max(values.get(0), values.get(1)) : Math.min(values.get(0), values.get(1));
+                assertThat(values).hasSize(2).allMatch(v -> v >= 1 && v <= 20);
+                assertThat(term.get("kept")).isEqualTo(expected);
+                assertThat(r.get("total")).isEqualTo(expected + 3);
+                assertThat(r.get("mode")).isEqualTo(mode);
+            }
+        }
+    }
+
+    @Test
     void parsesTheGrammar() {
         assertThat(DiceExpression.parse("d20")).isEqualTo(new DiceExpression(1, 20, 0));
         assertThat(DiceExpression.parse("D20")).isEqualTo(new DiceExpression(1, 20, 0));
