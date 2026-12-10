@@ -48,6 +48,15 @@ Reglas: el oro solo marca lo importante; el morado es de lo que solo ve el mást
 - [x] Casillas reveladas guardadas por escena (migración V6), con `PATCH /scenes/{id}/fog` y `FOG_UPDATED`; van en el snapshot y en `SCENE_ACTIVATED`.
 - [x] Los cambios se envían como diferencias (máximo 4000 casillas por petición, unos 40 KB).
 
+## Bestiario (2026-12-09)
+
+- [x] Bestiario por usuario (opción A: común a todas sus partidas), tabla `vtt.bestiary` (migración V7).
+- [x] Editor con bloque de estadísticas (tipo, CA, PG y fórmula, VD, características, sentidos, idiomas, rasgos y acciones con ataque y daño) y vista previa.
+- [x] "Añadir al mapa": cantidad (1–20), PG medios o tirados, ocultos o visibles. Cada ejemplar con ficha propia, numerado y borrado con su token.
+- [x] La ficha de un monstruo muestra el bloque con botones de dado (ataque, daño, características), en secreto por defecto.
+- [ ] Imagen de la criatura (los archivos hoy son de cada partida).
+- [ ] Importar y exportar el bestiario en un archivo.
+
 ## Después
 
 Chat (la tabla ya existe), espacios de conjuro, descanso corto y largo, tiradas de muerte, handouts.

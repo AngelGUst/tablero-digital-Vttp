@@ -3,6 +3,7 @@ import { GameClient } from '../../shared/realtime/gameClient';
 import { useLive } from '../../shared/stores/liveStore';
 import { ActorSheet } from './ActorSheet';
 import { ActorsPanel } from './ActorsPanel';
+import { BestiaryPanel } from './BestiaryPanel';
 import { DicePanel } from './DicePanel';
 import { InitiativePanel } from './InitiativePanel';
 import { LiveBoard } from './LiveBoard';
@@ -45,6 +46,7 @@ export function LiveGame({ gameId, selfId }: { gameId: string; selfId: string })
           <div className="pointer-events-none absolute right-3 top-14 flex max-h-[55%] w-64 flex-col gap-2 overflow-y-auto">
             <ScenePanel gameId={gameId} />
             <ActorsPanel gameId={gameId} />
+            <BestiaryPanel gameId={gameId} />
           </div>
           <TokenPanel gameId={gameId} className="absolute bottom-3 right-3 max-h-[calc(45%-1rem)] w-64 overflow-y-auto" />
           <DicePanel client={client} className="absolute bottom-20 left-3 w-72" />
@@ -82,6 +84,7 @@ function BottomTabs({ gameId, client, onOpenSheet }: { gameId: string; client: G
         <InitiativePanel gameId={gameId} className={show('initiative')} />
         <div className={`space-y-2 ${show('game')}`}>
           <ActorsPanel gameId={gameId} />
+          <BestiaryPanel gameId={gameId} />
           <ScenePanel gameId={gameId} />
         </div>
         <TokenPanel gameId={gameId} className={show('token')} />

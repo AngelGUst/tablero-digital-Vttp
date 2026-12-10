@@ -223,6 +223,75 @@ class ActorTests {
         assertThat(st(call(post("/api/v1/tokens/" + tid + "/duplicate"), user(), null))).isEqualTo(404);
     }
 
+    private static final String BESTIARY_GOBLIN = """
+            {"name":"Goblin","size":1,"data":{"hp":{"current":7,"max":7,"temp":0},"ac":15,"speed":30,
+             "abilities":{"str":8,"dex":14,"con":10,"int":10,"wis":8,"cha":8},"initiativeBonus":0,
+             "monster":{"meta":"Humanoide (trasgoide) Pequeño, Neutral malvado","cr":"1/4","xp":50,"hpFormula":"2d6",
+               "armorNote":"armadura de cuero, escudo","skillsText":"Sigilo +6","senses":"Visión en la oscuridad 60 pies, Percepción pasiva 9",
+               "languages":"Común, goblin",
+               "traits":[{"name":"Huida veloz","text":"Retirarse o esconderse como acción adicional."}],
+               "actions":[{"name":"Cimitarra","text":"Cuerpo a cuerpo, alcance 5 pies.","attack":4,"damage":"1d6+2"},
+                          {"name":"Arco corto","text":"A distancia, 80/320 pies.","attack":4,"damage":"1d6+2"}]}}}""";
+
+    @Test
+    void bestiaryIsPrivateAndSpawnsIndependentNumberedCreatures() throws Exception {
+        F f = fixture();
+        JsonNode e = ok(call(post("/api/v1/bestiary"), f.master(), BESTIARY_GOBLIN));
+        String eid = e.get("id").asString();
+        assertThat(e.get("data").get("monster").get("actions").size()).isEqualTo(2);
+        assertThat(ok(call(get("/api/v1/bestiary"), f.master(), null)).size()).isEqualTo(1);
+        // Privado: otro usuario no lo ve ni puede usarlo.
+        assertThat(ok(call(get("/api/v1/bestiary"), f.alice(), null)).size()).isZero();
+        assertThat(st(call(get("/api/v1/bestiary/" + eid), f.alice(), null))).isEqualTo(404);
+        // Validación del stat block.
+        assertThat(st(call(post("/api/v1/bestiary"), f.master(),
+                "{\"name\":\"X\",\"data\":{\"monster\":{\"actions\":[{\"name\":\"Mordisco\",\"damage\":\"dos dados\"}]}}}"))).isEqualTo(400);
+        assertThat(st(call(post("/api/v1/bestiary"), f.master(), "{\"name\":\"X\",\"size\":7}"))).isEqualTo(400);
+
+        // Sacar 4 al mapa: numerados, con su propia ficha y PG medios.
+        String spawn = "/api/v1/games/" + f.gid() + "/bestiary/" + eid + "/spawn";
+        JsonNode toks = ok(call(post(spawn), f.master(), "{\"count\":4,\"x\":75,\"y\":150}"));
+        assertThat(toks.size()).isEqualTo(4);
+        assertThat(toks.get(0).get("name").asString()).isEqualTo("Goblin 1");
+        assertThat(toks.get(3).get("name").asString()).isEqualTo("Goblin 4");
+        assertThat(toks.get(0).get("x").asDouble()).isEqualTo(70); // ajustado a la casilla
+        assertThat(toks.get(1).get("x").asDouble()).isEqualTo(140);
+        String a1 = toks.get(0).get("actorId").asString(), a2 = toks.get(1).get("actorId").asString();
+        assertThat(a1).isNotEqualTo(a2);
+        JsonNode sheet = ok(call(get("/api/v1/actors/" + a1), f.master(), null));
+        assertThat(sheet.get("type").asString()).isEqualTo("monster");
+        assertThat(sheet.get("hp").get("current").asInt()).isEqualTo(7);
+        assertThat(sheet.get("data").get("monster").get("cr").asString()).isEqualTo("1/4");
+
+        // El daño a uno no afecta a los demás ni a la plantilla.
+        ok(call(patch("/api/v1/actors/" + a1), f.master(), "{\"version\":%d,\"data\":{\"hp\":{\"current\":2}}}".formatted(sheet.get("version").asLong())));
+        assertThat(ok(call(get("/api/v1/actors/" + a2), f.master(), null)).get("hp").get("current").asInt()).isEqualTo(7);
+        assertThat(ok(call(get("/api/v1/bestiary/" + eid), f.master(), null)).get("data").get("hp").get("current").asInt()).isEqualTo(7);
+
+        // PG tirados con la fórmula (2d6), ocultos y siguiendo la numeración.
+        JsonNode rolled = ok(call(post(spawn), f.master(), "{\"count\":1,\"hp\":\"roll\",\"hidden\":true}"));
+        assertThat(rolled.get(0).get("name").asString()).isEqualTo("Goblin 5");
+        assertThat(rolled.get(0).get("visible").asBoolean()).isFalse();
+        int hp = ok(call(get("/api/v1/actors/" + rolled.get(0).get("actorId").asString()), f.master(), null)).get("hp").get("max").asInt();
+        assertThat(hp).isBetween(2, 12);
+
+        // Borrar el token borra su ficha (es una copia).
+        assertThat(st(call(delete("/api/v1/tokens/" + toks.get(1).get("id").asString()), f.master(), null))).isEqualTo(204);
+        assertThat(st(call(get("/api/v1/actors/" + a2), f.master(), null))).isEqualTo(404);
+
+        // Permisos: un jugador no saca criaturas; ni siquiera de su propio bestiario.
+        String own = ok(call(post("/api/v1/bestiary"), f.alice(), "{\"name\":\"Lobo\"}")).get("id").asString();
+        assertThat(st(call(post("/api/v1/games/" + f.gid() + "/bestiary/" + own + "/spawn"), f.alice(), "{}"))).isEqualTo(403);
+        assertThat(st(call(post(spawn), f.master(), "{\"count\":21}"))).isEqualTo(400);
+
+        // Edición con versión: la segunda escritura con la versión vieja da 409.
+        long v = ok(call(get("/api/v1/bestiary/" + eid), f.master(), null)).get("version").asLong();
+        ok(call(put("/api/v1/bestiary/" + eid), f.master(), "{\"version\":%d,\"name\":\"Trasgo\",\"size\":2}".formatted(v)));
+        assertThat(st(call(put("/api/v1/bestiary/" + eid), f.master(), "{\"version\":%d,\"name\":\"Otro\"}".formatted(v)))).isEqualTo(409);
+        assertThat(ok(call(post(spawn), f.master(), "{}")).get(0).get("width").asDouble()).isEqualTo(140); // 2×2
+        assertThat(st(call(delete("/api/v1/bestiary/" + eid), f.master(), null))).isEqualTo(204);
+    }
+
     @Test
     void deletingADuplicatedTokenDeletesItsCopiedSheetButNotHandMadeOnes() throws Exception {
         F f = fixture();

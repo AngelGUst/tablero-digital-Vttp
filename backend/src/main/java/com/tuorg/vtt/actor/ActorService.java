@@ -177,6 +177,24 @@ public class ActorService {
     }
 
     /**
+     * Crea la ficha de monstruo de una criatura sacada del bestiario. Es una copia propia (token_copy): se borra con
+     * su último token, igual que las de duplicar. Solo máster.
+     */
+    @Transactional
+    public UUID createCopy(UUID gameId, String name, JsonNode data, UUID userId) {
+        if (!"master".equals(games.roleOf(gameId, userId))) throw forbidden("Solo el máster puede añadir criaturas.");
+        JsonNode d = withSchemaVersion(data.deepCopy());
+        ActorDataValidator.validate(d);
+        UUID id = jdbc.sql("""
+                INSERT INTO vtt.actors (game_id, type, name, data, data_schema_version, token_copy)
+                VALUES (:g, 'monster', :n, CAST(:d AS jsonb), :sv, true) RETURNING id
+                """).param("g", gameId).param("n", name).param("d", d.toString())
+                .param("sv", ActorDataValidator.SCHEMA_VERSION).query(UUID.class).single();
+        publishUpdated(find(id), userId);
+        return id;
+    }
+
+    /**
      * Borra la ficha si se creó al duplicar un token y ya no la usa ningún token. Las fichas hechas a mano
      * se conservan aunque se borre su último token (el máster puede reutilizarlas).
      */

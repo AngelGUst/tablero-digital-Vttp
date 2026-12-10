@@ -8,6 +8,7 @@ import { SceneMap } from './SceneMap';
 import { LiveToken } from './LiveToken';
 import { PointerLayer } from './PointerLayer';
 import { FogLayer, sendFog } from './FogLayer';
+import { setViewCenter } from './bestiary';
 import { usePointers, type Segment } from '../../shared/stores/pointerStore';
 
 const clamp = (v: number) => Math.min(3, Math.max(0.25, v));
@@ -115,6 +116,16 @@ export function LiveBoard({ client }: { client: GameClient }) {
     usePointers.getState().setMine(null);
     if (usePointers.getState().shareRuler) client.sendRuler(null);
   };
+
+  // Centro de la pantalla en coordenadas del mapa: ahí aparecen las criaturas del bestiario.
+  useEffect(() => {
+    setViewCenter(() => {
+      const st = stageRef.current;
+      if (!st) return { x: 0, y: 0 };
+      const s = st.scaleX();
+      return { x: (window.innerWidth / 2 - st.x()) / s, y: (window.innerHeight / 2 - st.y()) / s };
+    });
+  }, []);
 
   useEffect(() => {
     const onResize = () => setSize({ w: window.innerWidth, h: window.innerHeight });

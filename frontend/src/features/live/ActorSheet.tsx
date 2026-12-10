@@ -5,6 +5,7 @@ import { api, ApiError } from '../../shared/api/http';
 import type { GameClient } from '../../shared/realtime/gameClient';
 import { useLive, type ActorFull } from '../../shared/stores/liveStore';
 import { ABILITIES, ABILITY_LABEL, SKILLS, actorFormSchema, mod, signed, toForm, toPatch, type ActorForm } from './actorSchema';
+import { StatBlock } from './StatBlock';
 
 /** Ficha de personaje: edición validada (RHF + Zod) con control de versión (PATCH Merge Patch). */
 export function ActorSheet({ actorId, client }: { actorId: string; client: GameClient }) {
@@ -20,6 +21,8 @@ export function ActorSheet({ actorId, client }: { actorId: string; client: GameC
   const [error, setError] = useState<string[] | null>(null);
   const [conflict, setConflict] = useState<ActorFull | null>(null);
   const [saved, setSaved] = useState(false);
+  // Las tiradas del bloque de un monstruo: en secreto (solo el máster) salvo que se quiera enseñar.
+  const [secret, setSecret] = useState(true);
 
   const form = useForm<ActorForm>({
     resolver: zodResolver(actorFormSchema),
@@ -97,6 +100,21 @@ export function ActorSheet({ actorId, client }: { actorId: string; client: GameC
 
   return (
     <Modal onClose={() => close(null)} title={live.name} wide>
+      {live.data.monster && (
+        <details open className="mb-4 rounded border border-edge bg-black/20 p-3">
+          <summary className="cursor-pointer font-semibold">Bloque de estadísticas</summary>
+          {role === 'master' && (
+            <label className="mt-2 flex items-center gap-1 text-xs text-muted">
+              <input type="checkbox" className="accent-arcane" checked={secret} onChange={(e) => setSecret(e.target.checked)} />
+              Tirar en secreto (solo lo ves tú)
+            </label>
+          )}
+          <div className="mt-2">
+            <StatBlock name={live.name} data={live.data}
+              onRoll={(expr) => client.sendRoll(expr, role === 'master' && secret ? 'gm' : 'public', live.id)} />
+          </div>
+        </details>
+      )}
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 text-sm">
         <fieldset disabled={!canEdit || isSubmitting} className="space-y-4">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -227,14 +245,14 @@ export function ActorSheet({ actorId, client }: { actorId: string; client: GameC
   );
 }
 
-function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
-    <div className="pointer-events-auto absolute inset-0 z-20 grid place-items-center bg-black/60 p-3" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="pointer-events-auto fixed inset-0 z-20 grid place-items-center bg-black/60 p-3" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div role="dialog" aria-modal="true" aria-label={`Ficha de ${title}`}
         className={`max-h-full w-full overflow-y-auto rounded-lg bg-panel p-4 shadow-xl ${wide ? 'max-w-3xl' : 'max-w-sm'}`}>
         <h2 className="mb-3 font-title text-lg font-semibold">{title}</h2>

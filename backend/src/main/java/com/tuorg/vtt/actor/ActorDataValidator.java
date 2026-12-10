@@ -14,9 +14,9 @@ import tools.jackson.databind.JsonNode;
  * Valida el núcleo de {@code actors.data} v1 (PLAN-V2 §5.3). Los campos desconocidos se conservan; los conocidos
  * deben ser válidos. Límite de tamaño: 64 KB.
  */
-final class ActorDataValidator {
+public final class ActorDataValidator {
 
-    static final int SCHEMA_VERSION = 1;
+    public static final int SCHEMA_VERSION = 1;
     private static final int MAX_BYTES = 64 * 1024;
     private static final Set<String> ABILITIES = Set.of("str", "dex", "con", "int", "wis", "cha");
     private static final Set<String> SKILLS = Set.of("acrobatics", "animal_handling", "arcana", "athletics", "deception",
@@ -26,7 +26,7 @@ final class ActorDataValidator {
 
     private ActorDataValidator() {}
 
-    static void validate(JsonNode d) {
+    public static void validate(JsonNode d) {
         List<String> errors = new ArrayList<>();
         if (d == null || !d.isObject()) throw fail(List.of("data: debe ser un objeto"));
         if (d.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_BYTES) {
@@ -89,7 +89,51 @@ final class ActorDataValidator {
             text(item, "name", 100, errors, path + ".", true);
             intIn(item, "qty", 0, 99_999, errors, path + ".");
         });
+        monster(d.path("monster"), errors);
         if (!errors.isEmpty()) throw fail(errors);
+    }
+
+    /**
+     * Bloque de estadísticas de criatura (bestiario y monstruos): textos del manual y acciones con tirada.
+     * {@code hpFormula} y {@code damage} deben ser expresiones de dados válidas (p. ej. 2d6, 1d6+2).
+     */
+    private static void monster(JsonNode m, List<String> errors) {
+        if (m.isMissingNode()) return;
+        if (!m.isObject()) { errors.add("data.monster: debe ser un objeto"); return; }
+        String p = "data.monster.";
+        text(m, "meta", 200, errors, p, false);
+        text(m, "description", 4000, errors, p, false);
+        text(m, "cr", 10, errors, p, false);
+        intIn(m, "xp", 0, 1_000_000, errors, p);
+        text(m, "armorNote", 200, errors, p, false);
+        text(m, "skillsText", 500, errors, p, false);
+        text(m, "senses", 500, errors, p, false);
+        text(m, "languages", 500, errors, p, false);
+        text(m, "hpFormula", 30, errors, p, false);
+        if (m.path("hpFormula").isString() && !m.get("hpFormula").asString().isBlank()
+                && com.tuorg.vtt.dice.DiceExpression.parse(m.get("hpFormula").asString()) == null) {
+            errors.add(p + "hpFormula: no es una expresión de dados válida (p. ej. 2d6+2)");
+        }
+        for (String field : List.of("traits", "actions")) {
+            JsonNode arr = m.path(field);
+            if (arr.isMissingNode()) continue;
+            if (!arr.isArray() || arr.size() > 50) { errors.add(p + field + ": lista de hasta 50 elementos"); continue; }
+            for (int i = 0; i < arr.size(); i++) {
+                JsonNode it = arr.get(i);
+                String ip = p + field + "[" + i + "].";
+                if (!it.isObject()) { errors.add(ip.substring(0, ip.length() - 1) + ": debe ser un objeto"); continue; }
+                text(it, "name", 100, errors, ip, true);
+                text(it, "text", 2000, errors, ip, false);
+                if ("actions".equals(field)) {
+                    intIn(it, "attack", -20, 30, errors, ip);
+                    text(it, "damage", 30, errors, ip, false);
+                    if (it.path("damage").isString() && !it.get("damage").asString().isBlank()
+                            && com.tuorg.vtt.dice.DiceExpression.parse(it.get("damage").asString()) == null) {
+                        errors.add(ip + "damage: no es una expresión de dados válida (p. ej. 1d6+2)");
+                    }
+                }
+            }
+        }
     }
 
     /** JSON Merge Patch (RFC 7386): los objetos se fusionan, null borra la clave, lo demás reemplaza. */

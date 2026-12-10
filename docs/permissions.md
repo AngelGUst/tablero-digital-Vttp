@@ -221,6 +221,18 @@ Columnas:
 - Borrar un asset referenciado por una escena, token o ficha devuelve `409`.
 - Las URLs son públicas pero no adivinables; no se indexan ni se listan.
 
+### 3.7.1. Bestiario
+
+El bestiario es de cada **usuario**, no de la partida: nadie más lo ve, ni siquiera en partidas compartidas.
+
+| Acción | Dueño del bestiario | Cualquier otro |
+|---|---|---|
+| Ver, crear, editar y borrar sus criaturas | ✅ | ❌ (`404`, como si no existiera) |
+| Sacar criaturas a una partida | ✅ si es **máster** de esa partida (`403` si no) | ❌ (`404`) |
+
+- Cada ejemplar sacado es una ficha de monstruo nueva de la partida (copia, `token_copy`) con su token. Desde ahí siguen las reglas de §3.3 y §3.4: los jugadores no ven su ficha completa.
+- Borrar una criatura del bestiario no toca los ejemplares ya puestos en partidas.
+
 ### 3.8. Presencia y WebSocket
 
 | Acción | Máster | Propietario | Jugador | Espectador |
@@ -640,6 +652,8 @@ Se usan los códigos de `docs/contracts.md` §11. Diferencias clave:
 | P-44 | Jugador | Envía `pointer.ping` de otra escena | `ERROR SCENE_NOT_ACTIVE` |
 | P-45 | Jugador | `PATCH /scenes/{id}/fog` | `403` |
 | P-46 | Máster | Revela casillas | `FOG_UPDATED` a todos; el snapshot trae las casillas |
+| P-47 | Otro usuario | `GET /bestiary/{id}` ajeno | `404` |
+| P-48 | Jugador | Saca criaturas de su bestiario a una partida | `403` |
 
 Estos casos DEBEN existir como tests de integración (REST + STOMP) antes de cerrar la Fase 3.
 

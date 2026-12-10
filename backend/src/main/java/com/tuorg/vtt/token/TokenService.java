@@ -85,6 +85,26 @@ public class TokenService {
         return t;
     }
 
+    /** Token de la escena activa ya vinculado a una ficha y con tamaño (criaturas del bestiario). Solo máster. */
+    @Transactional
+    public TokenDto createLinked(UUID gameId, UUID userId, String name, double x, double y, double size, UUID actorId, boolean visible) {
+        if (!"master".equals(games.roleOf(gameId, userId))) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Solo el máster puede crear tokens.");
+        }
+        UUID sceneId = scenes.ensureActiveScene(gameId, userId);
+        TokenDto t = jdbc.sql("""
+                INSERT INTO vtt.tokens (scene_id, actor_id, name, x, y, width, height, visible)
+                VALUES (:s, :a, :n, :x, :y, :w, :w, :v)
+                RETURNING id, scene_id, actor_id, name, image_key, x, y, width, height, rotation, color, visible, locked,
+                          z_index, version, layer, owner_id, updated_at, conditions
+                """).param("s", sceneId).param("a", actorId).param("n", name).param("x", x).param("y", y)
+                .param("w", size).param("v", visible)
+                .query((rs, n) -> map(rs)).single();
+        events.publishAfterCommit(gameId, visible ? "tokens" : "dm", "TOKEN_CREATED", sceneId, userId.toString(),
+                t.version(), Map.of("token", t));
+        return t;
+    }
+
     // ---------- REST: editar y borrar ----------
 
     @Transactional

@@ -731,6 +731,9 @@ Base: `/api/v1`. Errores con `ProblemDetail` (RFC 7807) + `code` estable + `corr
 | DELETE | `/scenes/{id}` | máster | |
 | POST | `/scenes/{id}/activate` | máster | Persiste y difunde |
 | PATCH | `/scenes/{id}/fog` | máster | Niebla: activar, revelar/ocultar casillas, cubrir todo (contracts.md §7.18) |
+| GET/POST | `/bestiary` | usuario | Bestiario propio (privado, común a todas sus partidas; máx. 1000) |
+| GET/PUT/DELETE | `/bestiary/{id}` | dueño | PUT con `version` (409 si cambió); ajena = 404 |
+| POST | `/games/{gameId}/bestiary/{id}/spawn` | máster + dueño de la entrada | `count` 1–20, `hp` average/roll, `hidden`, `x`/`y`: crea una ficha de monstruo (copia) y un token por ejemplar |
 | GET | `/scenes/{id}/tokens` | miembro | Filtrado por rol |
 | POST | `/scenes/{id}/tokens` | máster | |
 | PATCH | `/tokens/{id}` | máster | Nombre, visible, lock, z, color, tamaño (`width`/`height`), imagen (`imageKey`, asset de la partida), `conditions`; el movimiento va por WS |
