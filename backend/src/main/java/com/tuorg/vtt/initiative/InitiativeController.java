@@ -49,6 +49,30 @@ public class InitiativeController {
     @PostMapping("/games/{gameId}/initiative/next")
     public InitiativeView next(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID gameId) { return initiative.next(gameId, uid(jwt)); }
 
+    /** Inicia el combate: avisa a los jugadores para que tiren y tira por las criaturas del máster. */
+    @PostMapping("/games/{gameId}/combat/start")
+    public InitiativeView start(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID gameId, @Valid @RequestBody StartCombatRequest req) {
+        return initiative.start(gameId, uid(jwt), req.tokenIds());
+    }
+
+    /** Tira una iniciativa pendiente: el jugador al que le toca, o el máster. */
+    @PostMapping("/initiative/{id}/roll")
+    public InitiativeView roll(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody(required = false) RollEntryRequest req) {
+        return initiative.roll(id, uid(jwt), req == null ? null : req.mode());
+    }
+
+    /** El máster tira por los que faltan. */
+    @PostMapping("/games/{gameId}/combat/roll-pending")
+    public InitiativeView rollPending(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID gameId) {
+        return initiative.rollPending(gameId, uid(jwt));
+    }
+
+    @PostMapping("/games/{gameId}/combat/end")
+    public ResponseEntity<Void> endCombat(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID gameId) {
+        initiative.end(gameId, uid(jwt));
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/games/{gameId}/initiative/end")
     public ResponseEntity<Void> end(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID gameId) {
         initiative.end(gameId, uid(jwt));

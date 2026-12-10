@@ -121,6 +121,72 @@ class InitiativeTests {
     }
 
     @Test
+    void guidedCombatWaitsForPlayersThenSortsAndStartsRoundOne() throws Exception {
+        F f = fixture();
+        String g = "/api/v1/games/" + f.gid();
+        String aria = ok(call(post(g + "/actors"), f.player(), """
+                {"type":"pc","name":"Aria","data":{"abilities":{"str":8,"dex":14,"con":12,"int":16,"wis":11,"cha":10},
+                 "hp":{"current":20,"max":20,"temp":0},"ac":13}}""")).get("id").asString();
+        String ariaTok = token(f, "Aria", true);
+        ok(call(patch("/api/v1/tokens/" + ariaTok), f.master(), "{\"actorId\":\"%s\"}".formatted(aria)));
+        String pip = ok(call(post(g + "/tokens"), f.master(), "{\"name\":\"Pip\",\"ownerId\":\"%s\"}".formatted(f.player().id())))
+                .get("id").asString();
+        token(f, "Goblin", true);
+        token(f, "Emboscado", false);
+
+        assertThat(st(call(post(g + "/combat/start"), f.player(), "{}"))).isEqualTo(403);
+        JsonNode v = ok(call(post(g + "/combat/start"), f.master(), "{}"));
+        assertThat(v.get("phase").asString()).isEqualTo("rolling");
+        assertThat(v.get("entries")).hasSize(4);
+        assertThat(v.get("round").isNull()).isTrue();
+        String ariaEntry = null, pipEntry = null;
+        for (JsonNode e : v.get("entries")) {
+            String n = e.get("name").asString();
+            if (n.equals("Aria")) ariaEntry = e.get("id").asString();
+            if (n.equals("Pip")) pipEntry = e.get("id").asString();
+            if (n.equals("Aria") || n.equals("Pip")) {
+                assertThat(e.get("value").isNull()).as(n).isTrue();
+                assertThat(e.get("rollerId").asString()).isEqualTo(f.player().id());
+            } else {
+                assertThat(e.get("value").asInt()).as(n).isBetween(1, 20); // las criaturas del máster tiran solas
+            }
+        }
+        assertThat(names(view(f, f.player()))).doesNotContain("Emboscado");
+        assertThat(st(call(post(g + "/combat/start"), f.master(), "{}"))).isEqualTo(409);
+        assertThat(st(call(post(g + "/initiative/next"), f.master(), null))).isEqualTo(409); // faltan tiradas
+
+        // El jugador tira la de Aria (d20 + 2 de Destreza) con ventaja; solo una vez.
+        v = ok(call(post("/api/v1/initiative/" + ariaEntry + "/roll"), f.player(), "{\"mode\":\"advantage\"}"));
+        assertThat(v.get("phase").asString()).isEqualTo("rolling");
+        assertThat(st(call(post("/api/v1/initiative/" + ariaEntry + "/roll"), f.player(), null))).isEqualTo(409);
+        U outsider = user();
+        assertThat(st(call(post("/api/v1/initiative/" + pipEntry + "/roll"), outsider, null))).isEqualTo(404);
+        assertThat(st(call(post(g + "/combat/roll-pending"), f.player(), null))).isEqualTo(403);
+
+        // El máster tira por Pip: empieza la ronda 1, ordenada de mayor a menor.
+        v = ok(call(post(g + "/combat/roll-pending"), f.master(), null));
+        assertThat(v.get("phase").asString()).isEqualTo("active");
+        assertThat(v.get("round").asInt()).isEqualTo(1);
+        assertThat(v.get("turnId").asString()).isEqualTo(v.get("entries").get(0).get("id").asString());
+        int prev = Integer.MAX_VALUE;
+        for (JsonNode e : v.get("entries")) {
+            assertThat(e.get("value").asInt()).isLessThanOrEqualTo(prev);
+            prev = e.get("value").asInt();
+            if (e.get("name").asString().equals("Aria")) assertThat(prev).isBetween(3, 22);
+        }
+        assertThat(ok(call(post(g + "/initiative/next"), f.master(), null)).get("round").asInt()).isEqualTo(1);
+
+        ok(call(post(g + "/combat/end"), f.master(), null));
+        v = view(f, f.player());
+        assertThat(v.get("phase").isNull()).isTrue();
+        assertThat(v.get("entries")).isEmpty();
+        // Con una lista de tokens: solo esos; uno ajeno a la escena es un error.
+        assertThat(ok(call(post(g + "/combat/start"), f.master(), "{\"tokenIds\":[\"%s\"]}".formatted(pip))).get("entries")).hasSize(1);
+        ok(call(post(g + "/combat/end"), f.master(), null));
+        assertThat(st(call(post(g + "/combat/start"), f.master(), "{\"tokenIds\":[\"%s\"]}".formatted(UUID.randomUUID())))).isEqualTo(400);
+    }
+
+    @Test
     void turnAdvancesAndRoundIncrementsWhenWrapping() throws Exception {
         F f = fixture();
         assertThat(st(call(post("/api/v1/games/" + f.gid() + "/initiative/next"), f.master(), null))).isEqualTo(409); // vacía

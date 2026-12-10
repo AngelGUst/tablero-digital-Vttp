@@ -50,9 +50,11 @@ public class BestiaryService {
     private final SceneService scenes;
     private final ActorService actors;
     private final TokenService tokens;
+    private final com.tuorg.vtt.initiative.InitiativeService initiative;
 
     public BestiaryService(JdbcClient jdbc, JsonMapper json, GameService games, SceneService scenes, ActorService actors,
-                           TokenService tokens) {
+                           TokenService tokens, com.tuorg.vtt.initiative.InitiativeService initiative) {
+        this.initiative = initiative;
         this.jdbc = jdbc;
         this.json = json;
         this.games = games;
@@ -147,6 +149,12 @@ public class BestiaryService {
             // Hasta 5 por fila; las siguientes, debajo.
             double tx = left + (i % 5) * side, ty = top + (i / 5) * side;
             out.add(tokens.createLinked(gameId, userId, names.get(i), tx, ty, side, actorId, !hidden));
+        }
+        // Refuerzos en pleno combate: tiran iniciativa y entran en su sitio.
+        if (initiative.inCombat(gameId)) {
+            for (TokenDto t : out) {
+                initiative.add(gameId, userId, new com.tuorg.vtt.initiative.InitiativeDtos.AddEntryRequest(null, null, t.id(), null));
+            }
         }
         return out;
     }

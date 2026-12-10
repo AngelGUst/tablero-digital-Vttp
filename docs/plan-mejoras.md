@@ -57,6 +57,15 @@ Reglas: el oro solo marca lo importante; el morado es de lo que solo ve el mást
 - [ ] Imagen de la criatura (los archivos hoy son de cada partida).
 - [ ] Importar y exportar el bestiario en un archivo.
 
+## Combate guiado (2026-12-09)
+
+- [x] Botón ⚔ Combate del máster: elige participantes (por defecto, todos los tokens de la escena; los ocultos entran sin que los vean los jugadores). Migración V8.
+- [x] Aviso "¡Combate! Tira iniciativa" a cada jugador, una tirada por personaje, con ventaja o desventaja; tirada pública en el registro.
+- [x] Monstruos y PNJ tiran solos; el máster ve quién falta y puede "Tirar por los que faltan".
+- [x] Orden automático (valor, Destreza, azar), ronda 1 y cartel "Es tu turno". Los refuerzos del bestiario entran solos.
+- [ ] Daño y curación rápidos sobre el token (los PG temporales primero).
+- [ ] Tiradas de salvación contra muerte.
+
 ## Después
 
 Chat (la tabla ya existe), espacios de conjuro, descanso corto y largo, tiradas de muerte, handouts.

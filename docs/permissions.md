@@ -180,7 +180,11 @@ Columnas:
 | Avanzar turno | ✅ | ❌ | ❌ | ❌ |
 | Cambiar ronda | ✅ | ❌ | ❌ | ❌ |
 | Terminar combate | ✅ | ❌ | ❌ | ❌ |
+| Iniciar combate (`/combat/start`) | ✅ | ❌ | ❌ | ❌ |
+| Tirar una iniciativa pendiente | ✅ | ✅ (la suya: `rollerId`) | ❌ | ❌ |
+| Tirar por los que faltan | ✅ | ❌ | ❌ | ❌ |
 
+- Al iniciar el combate, cada entrada de un PJ (o de un token sin ficha) cuyo dueño es jugador queda pendiente con `rollerId` = ese jugador; el resto la tira el servidor al momento.
 - Las entradas cuyo token es oculto se filtran del payload público.
 - Si el turno actual es de un token oculto, el público recibe `turnId = null` y `turnHidden = true`.
 - El máster puede añadir entradas sin token (nombre libre) para enemigos no representados.
@@ -654,6 +658,11 @@ Se usan los códigos de `docs/contracts.md` §11. Diferencias clave:
 | P-46 | Máster | Revela casillas | `FOG_UPDATED` a todos; el snapshot trae las casillas |
 | P-47 | Otro usuario | `GET /bestiary/{id}` ajeno | `404` |
 | P-48 | Jugador | Saca criaturas de su bestiario a una partida | `403` |
+| P-49 | Jugador | `POST /games/{id}/combat/start` | `403` |
+| P-50 | Jugador | `POST /initiative/{id}/roll` de su personaje | `200`; tirada pública en el registro; si no falta nadie, `phase = active` y ronda 1 |
+| P-51 | Jugador | Tira otra vez la misma entrada | `409 ALREADY_ROLLED` |
+| P-52 | No miembro | `POST /initiative/{id}/roll` | `404` |
+| P-53 | Jugador | `POST /games/{id}/combat/roll-pending` | `403` |
 
 Estos casos DEBEN existir como tests de integración (REST + STOMP) antes de cerrar la Fase 3.
 

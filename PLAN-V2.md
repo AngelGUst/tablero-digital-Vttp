@@ -552,7 +552,7 @@ Todo evento lleva:
 | `TOKEN_UPDATED` | tokens / dm | `token` completo (incluye `version`) |
 | `TOKEN_DELETED` | tokens / dm | `tokenId` |
 | `SCENE_ACTIVATED` | scene | `sceneId`, `scene`, `tokens[]` visibles |
-| `INITIATIVE_UPDATED` | initiative | `entries[]`, `round`, `turnId` |
+| `INITIATIVE_UPDATED` | initiative | `entries[]`, `round`, `turnId`, `phase` |
 | `INITIATIVE_TURN_CHANGED` | initiative | `turnId`, `round`, `orderIndex` |
 | `DICE_ROLLED` | dice / user | `roll` completo |
 | `ACTOR_UPDATED` | actors / dm | `actorId`, `version`, `data`, `name` |
@@ -751,6 +751,10 @@ Base: `/api/v1`. Errores con `ProblemDetail` (RFC 7807) + `code` estable + `corr
 | PUT | `/games/{id}/initiative/order` | máster | Reordenar en bloque |
 | POST | `/games/{id}/initiative/next` | máster | Avanza turno/ronda |
 | POST | `/games/{id}/initiative/end` | máster | Termina combate |
+| POST | `/games/{id}/combat/start` | máster | `tokenIds` (opcional; por defecto, todos los de la escena activa). Los PJ de jugadores quedan pendientes; el resto tira ya. 409 `COMBAT_ACTIVE` si ya hay uno |
+| POST | `/initiative/{id}/roll` | jugador que la tira (`rollerId`) o máster | `mode` normal/advantage/disadvantage; d20 + DES + bono, tirada pública. 409 `ALREADY_ROLLED`. Sin pendientes: ronda 1 |
+| POST | `/games/{id}/combat/roll-pending` | máster | Tira por los que faltan y empieza la ronda 1 |
+| POST | `/games/{id}/combat/end` | máster | Igual que `/initiative/end` |
 | GET | `/games/{id}/dice?limit=50` | miembro | Log de tiradas filtrado por visibilidad |
 | POST | `/files` | según tipo | Multipart; valida MIME real y dimensiones |
 | DELETE | `/files/{assetId}` | máster / dueño | Borra objeto + fila |

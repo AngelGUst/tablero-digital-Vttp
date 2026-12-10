@@ -94,6 +94,23 @@ public class DiceService {
         broadcast(gameId, userId, roll);
     }
 
+    /**
+     * Tirada pública ya resuelta por otro servicio (la iniciativa de un jugador): se guarda y se difunde tras el commit,
+     * para que todos la vean en el registro de dados.
+     */
+    public void logPublic(UUID gameId, UUID userId, UUID actorId, String expression, Map<String, Object> result) {
+        RollDto roll = jdbc.sql("""
+                INSERT INTO vtt.dice_rolls (game_id, user_id, actor_id, expression, result, visibility)
+                VALUES (:g, :u, :a, :e, CAST(:r AS jsonb), 'public')
+                RETURNING id, created_at
+                """).param("g", gameId).param("u", userId).param("a", actorId).param("e", expression)
+                .param("r", json.writeValueAsString(result))
+                .query((rs, n) -> new RollDto(rs.getObject("id", UUID.class), userId, userName(userId), actorId,
+                        expression, result, "public", null, rs.getTimestamp("created_at").toInstant()))
+                .single();
+        events.publishAfterCommit(gameId, "dice", "DICE_ROLLED", null, userId.toString(), null, Map.of("roll", roll));
+    }
+
     private void broadcast(UUID gameId, UUID userId, RollDto roll) {
         Map<String, Object> payload = Map.of("roll", roll);
         switch (roll.visibility()) {

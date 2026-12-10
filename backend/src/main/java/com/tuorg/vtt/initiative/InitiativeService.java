@@ -12,6 +12,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.tuorg.vtt.auth.ApiException;
+import com.tuorg.vtt.dice.DiceExpression;
+import com.tuorg.vtt.dice.DiceService;
 import com.tuorg.vtt.game.GameService;
 import com.tuorg.vtt.initiative.InitiativeDtos.AddEntryRequest;
 import com.tuorg.vtt.initiative.InitiativeDtos.EntryDto;
@@ -22,21 +24,28 @@ import com.tuorg.vtt.ws.GameEvents;
 /**
  * Iniciativa de la partida: entradas ordenadas, ronda y turno actual (estos dos viven en {@code games}).
  * Cada cambio emite dos variantes (pública y dm); la pública oculta las entradas de tokens ocultos (§5.1.2, §7.9).
+ *
+ * <p>Combate guiado: el máster lo inicia ({@code rolling}); los monstruos y PNJ tiran solos y cada jugador tira la
+ * iniciativa de sus personajes. Cuando no falta nadie, el servidor ordena (valor, luego Destreza, luego azar) y empieza
+ * la ronda 1 ({@code active}).
  */
 @Service
 public class InitiativeService {
 
     private record Row(EntryDto dto, boolean hidden) {}
-    private record State(Integer round, UUID turnId, List<Row> rows) {}
+    private record State(Integer round, UUID turnId, List<Row> rows, String phase) {}
+    private static final java.util.Set<String> MODES = java.util.Set.of("advantage", "disadvantage");
 
     private final JdbcClient jdbc;
     private final GameService games;
     private final GameEvents events;
+    private final DiceService dice;
 
-    public InitiativeService(JdbcClient jdbc, GameService games, GameEvents events) {
+    public InitiativeService(JdbcClient jdbc, GameService games, GameEvents events, DiceService dice) {
         this.jdbc = jdbc;
         this.games = games;
         this.events = events;
+        this.dice = dice;
     }
 
     // ---------- lectura ----------
@@ -74,19 +83,23 @@ public class InitiativeService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "La ficha no existe en esta partida.");
         }
         if (name == null || name.isEmpty()) throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Falta el nombre.");
-        int value = req.value() != null ? req.value() : rollInitiative(req.actorId(), req.tokenId());
+        UUID actor = actorOf(req.actorId(), req.tokenId());
+        int value = req.value() != null ? req.value() : rollInitiative(actor);
 
-        // Se coloca por valor descendente: delante de la primera entrada con valor menor.
-        List<Row> rows = load(gameId).rows();
+        // Se coloca por valor descendente: delante de la primera entrada con valor menor (o sin tirar todavía).
+        State st = load(gameId);
+        List<Row> rows = st.rows();
         int at = rows.size();
         for (int i = 0; i < rows.size(); i++) {
-            if (rows.get(i).dto().value() < value) { at = i; break; }
+            Integer v = rows.get(i).dto().value();
+            if (v == null || v < value) { at = i; break; }
         }
         UUID id = jdbc.sql("""
-                INSERT INTO vtt.initiative (game_id, actor_id, token_id, name, value, order_index)
-                VALUES (:g, :a, :t, :n, :v, -1) RETURNING id
+                INSERT INTO vtt.initiative (game_id, actor_id, token_id, name, value, order_index, dex)
+                VALUES (:g, :a, :t, :n, :v, -1, :d) RETURNING id
                 """).param("g", gameId).param("a", req.actorId()).param("t", req.tokenId()).param("n", name)
-                .param("v", value).query(UUID.class).single();
+                .param("v", value).param("d", dexOf(actor)).query(UUID.class).single();
+        if (st.phase() == null) setPhase(gameId, "active"); // añadir a mano sin combate abre uno directamente
         List<UUID> order = new ArrayList<>(rows.stream().map(r -> r.dto().id()).toList());
         order.add(at, id);
         renumber(order);
@@ -94,17 +107,155 @@ public class InitiativeService {
         return load(gameId).rows().stream().map(Row::dto).filter(e -> e.id().equals(id)).findFirst().orElseThrow();
     }
 
-    /** 1d20 + mod. de Destreza + bono de iniciativa de la ficha indicada o de la del token; sin ficha, 1d20. */
-    private int rollInitiative(UUID actorId, UUID tokenId) {
-        UUID actor = actorId != null ? actorId : tokenId == null ? null
-                : jdbc.sql("SELECT actor_id FROM vtt.tokens WHERE id = :t").param("t", tokenId)
-                        .query((rs, n) -> rs.getObject("actor_id", UUID.class)).list().stream().findFirst().orElse(null);
-        int bonus = actor == null ? 0 : jdbc.sql("""
+    /** 1d20 + mod. de Destreza + bono de iniciativa de la ficha; sin ficha, 1d20. */
+    private int rollInitiative(UUID actor) {
+        return clamp(java.util.concurrent.ThreadLocalRandom.current().nextInt(1, 21) + bonusOf(actor));
+    }
+
+    private static int clamp(int v) { return Math.max(-100, Math.min(1000, v)); }
+
+    /** La ficha indicada o, si no, la del token. */
+    private UUID actorOf(UUID actorId, UUID tokenId) {
+        if (actorId != null || tokenId == null) return actorId;
+        List<UUID> l = jdbc.sql("SELECT actor_id FROM vtt.tokens WHERE id = :t").param("t", tokenId)
+                .query((rs, n) -> rs.getObject("actor_id", UUID.class)).list(); // puede contener null (token sin ficha)
+        return l.isEmpty() ? null : l.getFirst();
+    }
+
+    private int bonusOf(UUID actor) {
+        return actor == null ? 0 : jdbc.sql("""
                 SELECT floor((COALESCE((data #>> '{abilities,dex}')::int, 10) - 10) / 2.0)::int
                        + COALESCE((data ->> 'initiativeBonus')::int, 0)
                 FROM vtt.actors WHERE id = :a
                 """).param("a", actor).query(Integer.class).optional().orElse(0);
-        return Math.max(-100, Math.min(1000, java.util.concurrent.ThreadLocalRandom.current().nextInt(1, 21) + bonus));
+    }
+
+    private int dexOf(UUID actor) {
+        return actor == null ? 10 : jdbc.sql("SELECT COALESCE((data #>> '{abilities,dex}')::int, 10) FROM vtt.actors WHERE id = :a")
+                .param("a", actor).query(Integer.class).optional().orElse(10);
+    }
+
+    // ---------- combate guiado ----------
+
+    /** Hay combate (tirando o en turnos): las criaturas nuevas entran solas. */
+    public boolean inCombat(UUID gameId) { return load(gameId).phase() != null; }
+
+    /**
+     * Inicia el combate con los tokens indicados (o todos los de la escena activa). Los de un jugador quedan pendientes
+     * de su tirada; el resto (monstruos, PNJ, tokens sin dueño) tiran ya. Si no queda nadie pendiente, empieza la ronda 1.
+     */
+    @Transactional
+    public InitiativeView start(UUID gameId, UUID userId, List<UUID> tokenIds) {
+        lockMaster(gameId, userId);
+        if (load(gameId).phase() != null) throw new ApiException(HttpStatus.CONFLICT, "COMBAT_ACTIVE", "Ya hay un combate en marcha.");
+        record Fighter(UUID tokenId, String name, UUID actorId, UUID roller) {}
+        List<Fighter> fighters = jdbc.sql("""
+                SELECT t.id, t.name, t.actor_id,
+                       CASE WHEN a.type = 'pc' AND a.owner_id IS NOT NULL THEN a.owner_id
+                            WHEN a.id IS NULL THEN t.owner_id END AS roller
+                FROM vtt.tokens t JOIN vtt.games g ON g.active_scene_id = t.scene_id
+                LEFT JOIN vtt.actors a ON a.id = t.actor_id
+                WHERE g.id = :g ORDER BY t.z_index, t.name
+                """).param("g", gameId)
+                .query((rs, n) -> new Fighter(rs.getObject("id", UUID.class), rs.getString("name"),
+                        rs.getObject("actor_id", UUID.class), rs.getObject("roller", UUID.class))).list();
+        if (tokenIds != null) {
+            java.util.Set<UUID> wanted = new java.util.HashSet<>(tokenIds);
+            if (!fighters.stream().map(Fighter::tokenId).collect(java.util.stream.Collectors.toSet()).containsAll(wanted)) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Algún token no está en la escena activa.");
+            }
+            fighters = fighters.stream().filter(f -> wanted.contains(f.tokenId())).toList();
+        }
+        if (fighters.isEmpty()) throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "No hay tokens para el combate.");
+
+        jdbc.sql("UPDATE vtt.games SET initiative_turn_id = NULL, initiative_round = NULL WHERE id = :g").param("g", gameId).update();
+        jdbc.sql("DELETE FROM vtt.initiative WHERE game_id = :g").param("g", gameId).update();
+        int i = 0;
+        for (Fighter f : fighters) {
+            // Solo tira un jugador de la partida; si el dueño ya no es jugador (o es el máster), tira el servidor.
+            UUID roller = f.roller() != null && "player".equals(roleOrNull(gameId, f.roller())) ? f.roller() : null;
+            Integer value = roller == null ? rollInitiative(f.actorId()) : null;
+            jdbc.sql("""
+                    INSERT INTO vtt.initiative (game_id, actor_id, token_id, name, value, order_index, roller_id, dex)
+                    VALUES (:g, :a, :t, :n, :v, :o, :r, :d)
+                    """).param("g", gameId).param("a", f.actorId()).param("t", f.tokenId()).param("n", f.name())
+                    .param("v", value).param("o", i++).param("r", roller).param("d", dexOf(f.actorId())).update();
+        }
+        setPhase(gameId, "rolling");
+        sortRolled(gameId);
+        finishIfReady(gameId);
+        republish(gameId, userId);
+        return view(gameId, true);
+    }
+
+    /** Tira una entrada pendiente: su jugador (o el máster). La tirada se ve en el registro de dados de todos. */
+    @Transactional
+    public InitiativeView roll(UUID entryId, UUID userId, String mode) {
+        UUID gameId = gameOf(entryId);
+        String role = games.roleOf(gameId, userId);
+        jdbc.sql("SELECT id FROM vtt.games WHERE id = :g FOR UPDATE").param("g", gameId).query(UUID.class).single();
+        record E(UUID actorId, UUID roller, Integer value) {}
+        E e = jdbc.sql("SELECT actor_id, roller_id, value FROM vtt.initiative WHERE id = :i").param("i", entryId)
+                .query((rs, n) -> new E(rs.getObject("actor_id", UUID.class), rs.getObject("roller_id", UUID.class),
+                        (Integer) rs.getObject("value"))).single();
+        if (!"master".equals(role) && !userId.equals(e.roller())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Esa tirada no te toca.");
+        }
+        if (e.value() != null) throw new ApiException(HttpStatus.CONFLICT, "ALREADY_ROLLED", "Esa iniciativa ya está tirada.");
+        String m = mode == null || "normal".equals(mode) ? null : mode;
+        if (m != null && !MODES.contains(m)) throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Modo de tirada no válido.");
+
+        int bonus = bonusOf(e.actorId());
+        String expr = "d20" + (bonus >= 0 ? "+" : "-") + Math.abs(bonus);
+        DiceExpression d = DiceExpression.parse(expr);
+        Map<String, Object> result = m == null ? d.roll() : d.rollWith(m);
+        int value = clamp(((Number) result.get("total")).intValue());
+        jdbc.sql("UPDATE vtt.initiative SET value = :v WHERE id = :i").param("v", value).param("i", entryId).update();
+        dice.logPublic(gameId, userId, e.actorId(), expr + " (iniciativa)", result);
+        sortRolled(gameId);
+        finishIfReady(gameId);
+        republish(gameId, userId);
+        return view(gameId, true);
+    }
+
+    /** El máster tira por los que faltan y empiezan los turnos. */
+    @Transactional
+    public InitiativeView rollPending(UUID gameId, UUID userId) {
+        lockMaster(gameId, userId);
+        record P(UUID id, UUID actor) {}
+        List<P> pending = jdbc.sql("SELECT id, actor_id FROM vtt.initiative WHERE game_id = :g AND value IS NULL").param("g", gameId)
+                .query((rs, n) -> new P(rs.getObject("id", UUID.class), rs.getObject("actor_id", UUID.class))).list();
+        for (P p : pending) {
+            jdbc.sql("UPDATE vtt.initiative SET value = :v WHERE id = :i").param("v", rollInitiative(p.actor())).param("i", p.id()).update();
+        }
+        sortRolled(gameId);
+        finishIfReady(gameId);
+        republish(gameId, userId);
+        return view(gameId, true);
+    }
+
+    /** Orden: valor de mayor a menor, luego más Destreza, luego azar; las pendientes al final. */
+    private void sortRolled(UUID gameId) {
+        renumber(jdbc.sql("""
+                SELECT id FROM vtt.initiative WHERE game_id = :g
+                ORDER BY value DESC NULLS LAST, dex DESC, tiebreak
+                """).param("g", gameId).query(UUID.class).list());
+    }
+
+    /** En fase de tiradas, si ya no falta nadie: ronda 1 y turno del primero. */
+    private void finishIfReady(UUID gameId) {
+        State s = load(gameId);
+        if (!"rolling".equals(s.phase()) || s.rows().isEmpty() || s.rows().stream().anyMatch(r -> r.dto().value() == null)) return;
+        setPhase(gameId, "active");
+        setTurn(gameId, s.rows().getFirst().dto().id(), 1);
+    }
+
+    private void setPhase(UUID gameId, String phase) {
+        jdbc.sql("UPDATE vtt.games SET combat_phase = :p WHERE id = :g").param("p", phase).param("g", gameId).update();
+    }
+
+    private String roleOrNull(UUID gameId, UUID userId) {
+        try { return games.roleOf(gameId, userId); } catch (ApiException ex) { return null; }
     }
 
     @Transactional
@@ -147,6 +298,7 @@ public class InitiativeService {
         lockMaster(gameId, userId);
         State s = load(gameId);
         if (s.rows().isEmpty()) throw new ApiException(HttpStatus.CONFLICT, "NO_ENTRIES", "No hay nadie en la iniciativa.");
+        if ("rolling".equals(s.phase())) throw new ApiException(HttpStatus.CONFLICT, "WAITING_ROLLS", "Faltan tiradas de iniciativa.");
         int idx = indexOf(s.rows(), s.turnId());
         int round = s.round() == null || s.round() < 1 ? 1 : s.round();
         int nextIdx;
@@ -165,7 +317,8 @@ public class InitiativeService {
     @Transactional
     public void end(UUID gameId, UUID userId) {
         lockMaster(gameId, userId);
-        jdbc.sql("UPDATE vtt.games SET initiative_turn_id = NULL, initiative_round = NULL WHERE id = :g").param("g", gameId).update();
+        jdbc.sql("UPDATE vtt.games SET initiative_turn_id = NULL, initiative_round = NULL, combat_phase = NULL WHERE id = :g")
+                .param("g", gameId).update();
         jdbc.sql("DELETE FROM vtt.initiative WHERE game_id = :g").param("g", gameId).update();
         republish(gameId, userId);
     }
@@ -182,6 +335,7 @@ public class InitiativeService {
             p.put("turnId", v.turnId());
             p.put("turnHidden", v.turnHidden());
             p.put("entries", v.entries());
+            p.put("phase", v.phase());
             events.publishAfterCommit(gameId, dm ? "dm" : "initiative", "INITIATIVE_UPDATED", null, userId.toString(), null, p);
         }
     }
@@ -242,7 +396,10 @@ public class InitiativeService {
         for (UUID id : ids) jdbc.sql("DELETE FROM vtt.initiative WHERE id = :i").param("i", id).update();
         renumber(remaining);
         if (remaining.isEmpty()) {
-            jdbc.sql("UPDATE vtt.games SET initiative_turn_id = NULL, initiative_round = NULL WHERE id = :g").param("g", gameId).update();
+            jdbc.sql("UPDATE vtt.games SET initiative_turn_id = NULL, initiative_round = NULL, combat_phase = NULL WHERE id = :g")
+                    .param("g", gameId).update();
+        } else if ("rolling".equals(before.phase())) {
+            finishIfReady(gameId); // quizá la que se fue era la única pendiente
         } else if (turnRemoved) {
             // La entrada que ocupa ahora el hueco del turno; si era la última, se vuelve a la primera y sube la ronda.
             int round = before.round() == null ? 1 : before.round();
@@ -264,25 +421,28 @@ public class InitiativeService {
     }
 
     private State load(UUID gameId) {
-        record G(Integer round, UUID turn) {}
-        G g = jdbc.sql("SELECT initiative_round, initiative_turn_id FROM vtt.games WHERE id = :g").param("g", gameId)
-                .query((rs, n) -> new G((Integer) rs.getObject("initiative_round"), rs.getObject("initiative_turn_id", UUID.class)))
+        record G(Integer round, UUID turn, String phase) {}
+        G g = jdbc.sql("SELECT initiative_round, initiative_turn_id, combat_phase FROM vtt.games WHERE id = :g").param("g", gameId)
+                .query((rs, n) -> new G((Integer) rs.getObject("initiative_round"), rs.getObject("initiative_turn_id", UUID.class),
+                        rs.getString("combat_phase")))
                 .list().getFirst();
         List<Row> rows = jdbc.sql("""
-                SELECT i.id, i.actor_id, i.token_id, i.name, i.value, i.order_index, COALESCE(NOT t.visible, false) AS hidden
+                SELECT i.id, i.actor_id, i.token_id, i.name, i.value, i.order_index, i.roller_id,
+                       COALESCE(NOT t.visible, false) AS hidden
                 FROM vtt.initiative i LEFT JOIN vtt.tokens t ON t.id = i.token_id
                 WHERE i.game_id = :g ORDER BY i.order_index
                 """).param("g", gameId)
                 .query((rs, n) -> new Row(new EntryDto(rs.getObject("id", UUID.class), rs.getObject("actor_id", UUID.class),
-                        rs.getObject("token_id", UUID.class), rs.getString("name"), rs.getInt("value"), rs.getInt("order_index")),
+                        rs.getObject("token_id", UUID.class), rs.getString("name"), (Integer) rs.getObject("value"),
+                        rs.getInt("order_index"), rs.getObject("roller_id", UUID.class)),
                         rs.getBoolean("hidden"))).list();
-        return new State(g.round(), g.turn(), rows);
+        return new State(g.round(), g.turn(), rows, g.phase());
     }
 
     private InitiativeView toView(State s, boolean dm) {
         List<EntryDto> entries = s.rows().stream().filter(r -> dm || !r.hidden()).map(Row::dto).toList();
         boolean turnHidden = !dm && s.turnId() != null && s.rows().stream().anyMatch(r -> r.dto().id().equals(s.turnId()) && r.hidden());
-        return new InitiativeView(s.round(), turnHidden ? null : s.turnId(), turnHidden, entries);
+        return new InitiativeView(s.round(), turnHidden ? null : s.turnId(), turnHidden, entries, s.phase());
     }
 
     private static int indexOf(List<Row> rows, UUID entryId) {

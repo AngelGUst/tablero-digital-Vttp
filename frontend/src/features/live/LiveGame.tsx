@@ -4,6 +4,7 @@ import { useLive } from '../../shared/stores/liveStore';
 import { ActorSheet } from './ActorSheet';
 import { ActorsPanel } from './ActorsPanel';
 import { BestiaryPanel } from './BestiaryPanel';
+import { CombatPrompt } from './Combat';
 import { DicePanel } from './DicePanel';
 import { InitiativePanel } from './InitiativePanel';
 import { LiveBoard } from './LiveBoard';
@@ -53,6 +54,7 @@ export function LiveGame({ gameId, selfId }: { gameId: string; selfId: string })
           <QuickSheet client={client} onOpenSheet={openActor} />
         </>
       )}
+      <CombatPrompt />
       {openActorId && <ActorSheet key={openActorId} actorId={openActorId} client={client} />}
     </>
   );
@@ -68,7 +70,7 @@ function BottomTabs({ gameId, client, onOpenSheet }: { gameId: string; client: G
   const tabs: [Tab, string, boolean][] = [
     ['character', 'Personaje', hasCharacter],
     ['dice', 'Dados', true],
-    ['initiative', 'Iniciativa', true],
+    ['initiative', 'Combate', true],
     ['game', 'Fichas', true],
     ['token', 'Token', hasToken],
   ];

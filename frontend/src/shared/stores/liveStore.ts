@@ -78,8 +78,11 @@ export interface InitiativeEntry {
   actorId: string | null;
   tokenId: string | null;
   name: string;
-  value: number;
+  /** null: aún sin tirar (fase de tiradas del combate). */
+  value: number | null;
   orderIndex: number;
+  /** El jugador que tira esta iniciativa; null si la tira el servidor o el máster. */
+  rollerId: string | null;
 }
 
 /** Niebla de la escena activa. Casillas reveladas como "columna,fila" (contracts.md §7.18). */
@@ -107,6 +110,8 @@ export interface Initiative {
   turnId: string | null;
   turnHidden: boolean;
   entries: InitiativeEntry[];
+  /** rolling: esperando tiradas; active: en turnos; null: sin combate. */
+  phase: 'rolling' | 'active' | null;
 }
 
 export interface ServerEvent {
@@ -329,12 +334,13 @@ export const useLive = create<LiveState>((set, get) => ({
               turnId: (ev.turnId as string | null) ?? null,
               turnHidden: Boolean(ev.turnHidden),
               entries: (ev.entries as InitiativeEntry[]) ?? [],
+              phase: (ev.phase as Initiative['phase']) ?? null,
             },
           };
         }
         case 'INITIATIVE_TURN_CHANGED': {
           if ((ev.audience === 'dm') !== (get().role === 'master')) return { maxSeq: s.maxSeq };
-          const cur = s.initiative ?? { round: null, turnId: null, turnHidden: false, entries: [] };
+          const cur: Initiative = s.initiative ?? { round: null, turnId: null, turnHidden: false, entries: [], phase: null };
           return {
             maxSeq: s.maxSeq,
             initiative: { ...cur, round: (ev.round as number | null) ?? null, turnId: (ev.turnId as string | null) ?? null, turnHidden: Boolean(ev.turnHidden) },

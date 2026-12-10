@@ -12,10 +12,20 @@ import jakarta.validation.constraints.Size;
 public final class InitiativeDtos {
     private InitiativeDtos() {}
 
-    public record EntryDto(UUID id, UUID actorId, UUID tokenId, String name, int value, int orderIndex) {}
+    /** {@code value} es null mientras falta la tirada; {@code rollerId}, el jugador que debe tirarla (null: el máster). */
+    public record EntryDto(UUID id, UUID actorId, UUID tokenId, String name, Integer value, int orderIndex, UUID rollerId) {}
 
-    /** Estado de la iniciativa tal y como lo ve un rol (contracts.md §7.9). */
-    public record InitiativeView(Integer round, UUID turnId, boolean turnHidden, List<EntryDto> entries) {}
+    /**
+     * Estado de la iniciativa tal y como lo ve un rol (contracts.md §7.9). {@code phase}: null sin combate,
+     * {@code rolling} esperando tiradas, {@code active} con turnos.
+     */
+    public record InitiativeView(Integer round, UUID turnId, boolean turnHidden, List<EntryDto> entries, String phase) {}
+
+    /** Sin {@code tokenIds}, entran todos los tokens de la escena activa. */
+    public record StartCombatRequest(@Size(max = 200) List<UUID> tokenIds) {}
+
+    /** Ventaja o desventaja en la tirada de iniciativa (opcional). */
+    public record RollEntryRequest(String mode) {}
 
     /**
      * {@code name} es opcional si se indica un token (se toma el del token). Sin {@code value}, el servidor tira

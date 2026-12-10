@@ -720,8 +720,9 @@ Variante dm: mismo evento por `/dm`, con **todos** los tokens (incluidos ocultos
   "round": 2,
   "turnId": "uuid-o-null",
   "turnHidden": false,
+  "phase": "active",
   "entries": [
-    { "id": "uuid", "actorId": "uuid", "tokenId": "uuid", "name": "Aria", "value": 15, "orderIndex": 0 }
+    { "id": "uuid", "actorId": "uuid", "tokenId": "uuid", "name": "Aria", "value": 15, "orderIndex": 0, "rollerId": "uuid-o-null" }
   ],
   "by": "masterUserId",
   "ts": "2026-12-05T18:00:00.123Z"
@@ -732,6 +733,8 @@ Variante dm: mismo evento por `/dm`, con **todos** los tokens (incluidos ocultos
 - Variante dm: incluye todas las entradas y el `turnId` real. Se envía a `/topic/games/{gameId}/dm`. El máster aplica solo esta y descarta la pública (§5.1.2).
 - Se emite al añadir, editar, borrar o reordenar; también al cambiar ronda o turno.
 - `orderIndex` es el orden dentro de la lista completa; los huecos por entradas ocultas son normales.
+- `phase`: `null` sin combate; `rolling` mientras falten tiradas (entradas con `value = null`, que tira el jugador `rollerId` o el máster); `active` en turnos. Al no faltar nadie, el servidor ordena por valor (desc.), luego Destreza (desc.), luego azar, y pone ronda 1 con el turno en la primera entrada. `next` responde `409 WAITING_ROLLS` en `rolling`.
+- En combate, las entradas nuevas (añadidas a mano o criaturas sacadas del bestiario) tiran y entran en su sitio.
 
 ### 7.10. `INITIATIVE_TURN_CHANGED`
 

@@ -1,3 +1,4 @@
+import { CombatButton } from './Combat';
 import { useState, type ReactNode } from 'react';
 import { api, ApiError } from '../../shared/api/http';
 import type { GameClient } from '../../shared/realtime/gameClient';
@@ -127,6 +128,7 @@ export function LiveHud({ gameId, client, compact, below }: { gameId: string; cl
         )}
         <MapTools canPoint={role !== 'spectator'} master={role === 'master'} />
         {role === 'master' && <button className={btn} onClick={() => void addToken()}>+ Token</button>}
+        {role === 'master' && <CombatButton gameId={gameId} className={btn} />}
         {DEV && !compact && <button className={btn} onClick={() => client.simulateDrop()}>Simular caída</button>}
       </div>
       {fogError && <p className="pointer-events-auto self-start rounded bg-panel/95 px-2 py-1 text-sm text-blood-soft">{fogError}</p>}
