@@ -82,6 +82,26 @@ export interface InitiativeEntry {
   orderIndex: number;
 }
 
+/** Niebla de la escena activa. Casillas reveladas como "columna,fila" (contracts.md §7.18). */
+export interface Fog {
+  sceneId: string;
+  enabled: boolean;
+  cells: Set<string>;
+}
+
+interface FogDto { sceneId: string; enabled: boolean; cells: [number, number][] }
+
+const fogFrom = (f: FogDto | null | undefined): Fog | null =>
+  f ? { sceneId: f.sceneId, enabled: f.enabled, cells: new Set(f.cells.map(([c, r]) => `${c},${r}`)) } : null;
+
+/** Aplica revelar/ocultar sobre una copia: primero oculta y luego revela (como el servidor). */
+export function fogDiff(fog: Fog, reveal: [number, number][], hide: [number, number][], reset = false): Fog {
+  const cells = reset ? new Set<string>() : new Set(fog.cells);
+  for (const [c, r] of hide) cells.delete(`${c},${r}`);
+  for (const [c, r] of reveal) cells.add(`${c},${r}`);
+  return { ...fog, cells };
+}
+
 export interface Initiative {
   round: number | null;
   turnId: string | null;
@@ -118,6 +138,7 @@ export interface Snapshot {
   actorsFull: ActorFull[];
   tokens: LiveToken[];
   presence: Member[];
+  fog?: FogDto | null;
 }
 
 interface LiveState {
@@ -140,6 +161,9 @@ interface LiveState {
   /** Ventaja o desventaja para la próxima tirada de 1d20 (se gasta al tirar). */
   rollMode: RollMode | null;
   tokens: Record<string, LiveToken>;
+  fog: Fog | null;
+  /** Pintado local del máster, antes de que llegue el eco del servidor. */
+  paintFog: (reveal: [number, number][], hide: [number, number][]) => void;
   maxSeq: number;
   bootId: string | null;
   attempts: number;
@@ -184,6 +208,8 @@ export const useLive = create<LiveState>((set, get) => ({
   lastError: null,
   rollMode: null,
   tokens: {},
+  fog: null,
+  paintFog: (reveal, hide) => set((s) => (s.fog ? { fog: fogDiff(s.fog, reveal, hide) } : {})),
   maxSeq: 0,
   bootId: null,
   attempts: 0,
@@ -209,7 +235,7 @@ export const useLive = create<LiveState>((set, get) => ({
   setError: (lastError) => set({ lastError }),
   setConn: (conn, attempts) => set((s) => ({ conn, attempts: attempts ?? s.attempts })),
   init: (selfId, role) =>
-    set({ selfId, role, conn: 'IDLE', tokens: {}, sceneId: null, scene: null, scenes: [], members: [], online: {}, selectedId: null, initiative: null, actors: {}, actorsFull: {}, openActorId: null, rolls: [], lastError: null, maxSeq: 0, bootId: null, attempts: 0, remoteLatency: [], echoLatency: [] }),
+    set({ selfId, role, conn: 'IDLE', tokens: {}, fog: null, sceneId: null, scene: null, scenes: [], members: [], online: {}, selectedId: null, initiative: null, actors: {}, actorsFull: {}, openActorId: null, rolls: [], lastError: null, maxSeq: 0, bootId: null, attempts: 0, remoteLatency: [], echoLatency: [] }),
   loadSnapshot: (snap) =>
     set((s) => {
       // Si el servidor se reinició, su contador de seq empezó de cero.
@@ -227,6 +253,7 @@ export const useLive = create<LiveState>((set, get) => ({
         actorsFull: Object.fromEntries(snap.actorsFull.map((a) => [a.id, a])),
         role: snap.game.role,
         tokens: Object.fromEntries(snap.tokens.map((t) => [t.id, t])),
+        fog: fogFrom(snap.fog),
       };
     }),
   apply: (ev) =>
@@ -332,7 +359,13 @@ export const useLive = create<LiveState>((set, get) => ({
             scene,
             sceneId: scene?.id ?? null,
             tokens: Object.fromEntries(((ev.tokens as LiveToken[]) ?? []).map((t) => [t.id, t])),
+            fog: fogFrom(ev.fog as FogDto | null),
           };
+        }
+        case 'FOG_UPDATED': {
+          if (!s.fog || ev.sceneId !== s.fog.sceneId) return { maxSeq: s.maxSeq };
+          const next = fogDiff(s.fog, (ev.reveal as [number, number][]) ?? [], (ev.hide as [number, number][]) ?? [], Boolean(ev.reset));
+          return { maxSeq: s.maxSeq, fog: { ...next, enabled: Boolean(ev.enabled) } };
         }
         case 'SCENES_CHANGED': {
           const scenes = (ev.scenes as SceneDto[]) ?? [];

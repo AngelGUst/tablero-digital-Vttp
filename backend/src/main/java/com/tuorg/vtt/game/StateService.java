@@ -28,11 +28,14 @@ public class StateService {
     private final com.tuorg.vtt.actor.ActorService actorService;
     private final TransactionTemplate tx;
     private final com.tuorg.vtt.ws.PresenceService presence;
+    private final com.tuorg.vtt.scene.FogService fog;
 
     public StateService(JdbcClient jdbc, GameService games, TokenService tokens, GameEvents events,
                         PlatformTransactionManager txm, com.tuorg.vtt.initiative.InitiativeService initiative,
-                        com.tuorg.vtt.actor.ActorService actorService, com.tuorg.vtt.ws.PresenceService presence) {
+                        com.tuorg.vtt.actor.ActorService actorService, com.tuorg.vtt.ws.PresenceService presence,
+                        com.tuorg.vtt.scene.FogService fog) {
         this.presence = presence;
+        this.fog = fog;
         this.actorService = actorService;
         this.initiative = initiative;
         this.jdbc = jdbc;
@@ -96,6 +99,7 @@ public class StateService {
             out.put("activeSceneId", active);
             out.put("scene", scenes.stream().filter(s -> s.get("id").equals(active)).findFirst().orElse(null));
             out.put("tokens", active == null ? List.of() : tokens.listForScene(active, master));
+            out.put("fog", active == null ? null : fog.view(active));
             var actors = actorService.list(gameId, userId, game.role());
             out.put("actors", actors.actors());
             out.put("actorsFull", actors.actorsFull());

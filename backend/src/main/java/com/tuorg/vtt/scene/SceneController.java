@@ -18,8 +18,12 @@ import jakarta.validation.Valid;
 public class SceneController {
 
     private final SceneCrudService scenes;
+    private final FogService fog;
 
-    public SceneController(SceneCrudService scenes) { this.scenes = scenes; }
+    public SceneController(SceneCrudService scenes, FogService fog) {
+        this.scenes = scenes;
+        this.fog = fog;
+    }
 
     private static UUID uid(Jwt jwt) { return UUID.fromString(jwt.getSubject()); }
 
@@ -46,6 +50,12 @@ public class SceneController {
     public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         scenes.delete(id, uid(jwt));
         return ResponseEntity.noContent().build();
+    }
+
+    /** Niebla: activar, revelar u ocultar casillas, o cubrirlo todo (solo máster; contracts.md §7.18). */
+    @PatchMapping("/scenes/{id}/fog")
+    public FogService.FogDto fog(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody FogService.FogRequest req) {
+        return fog.update(id, uid(jwt), req);
     }
 
     @PostMapping("/scenes/{id}/activate")

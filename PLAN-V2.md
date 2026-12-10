@@ -730,6 +730,7 @@ Base: `/api/v1`. Errores con `ProblemDetail` (RFC 7807) + `code` estable + `corr
 | PATCH | `/scenes/{id}` | máster | Grid, nombre, config |
 | DELETE | `/scenes/{id}` | máster | |
 | POST | `/scenes/{id}/activate` | máster | Persiste y difunde |
+| PATCH | `/scenes/{id}/fog` | máster | Niebla: activar, revelar/ocultar casillas, cubrir todo (contracts.md §7.18) |
 | GET | `/scenes/{id}/tokens` | miembro | Filtrado por rol |
 | POST | `/scenes/{id}/tokens` | máster | |
 | PATCH | `/tokens/{id}` | máster | Nombre, visible, lock, z, color, tamaño (`width`/`height`), imagen (`imageKey`, asset de la partida), `conditions`; el movimiento va por WS |

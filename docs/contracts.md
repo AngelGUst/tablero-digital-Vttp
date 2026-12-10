@@ -570,6 +570,7 @@ Resumen:
 | `MEMBER_UPDATED` | presence | Rol o datos de miembro |
 | `MEMBER_REMOVED` | presence | Expulsión o partida borrada |
 | `ERROR` | user queue | Error de aplicación |
+| `FOG_UPDATED` | scene | Niebla de la escena cambiada (diferencia, §7.18) |
 | `POINTER_PING` | pointers | Ping de un miembro (efímero, sin `seq`, §6.5) |
 | `POINTER_RULER` | pointers | Regla compartida o su borrado (efímero, sin `seq`, §6.5) |
 
@@ -677,6 +678,7 @@ Variante pública (solo tokens visibles):
   "scene": { "id": "uuid", "name": "Cripta", "mapKey": "...", "width": 2000, "height": 2000, "gridSize": 70, "gridType": "square" },
   "tokens": [{ "id": "uuid", "name": "Aria", "visible": true }],
   "initiative": { "round": 2, "turnId": "uuid-o-null", "turnHidden": false, "entries": [] },
+  "fog": { "sceneId": "uuid", "enabled": true, "cells": [[3, 4], [4, 4]] },
   "by": "masterUserId",
   "ts": "2026-12-05T18:00:00.123Z"
 }
@@ -684,7 +686,7 @@ Variante pública (solo tokens visibles):
 
 Variante dm: mismo evento por `/dm`, con **todos** los tokens (incluidos ocultos) y todas las entradas de iniciativa.
 
-- El cliente DEBE reemplazar su estado de escena, tokens e iniciativa con el payload, no fusionarlo.
+- El cliente DEBE reemplazar su estado de escena, tokens, iniciativa y niebla (§7.18) con el payload, no fusionarlo.
 - Si el cliente estaba arrastrando, cancela el drag.
 - El máster aplica solo la variante `audience: "dm"` (§5.1.2); incluye todos los tokens y descarta la pública, sin depender del orden de llegada.
 
@@ -876,6 +878,35 @@ Variante dm: mismo evento por `/dm`, con **todos** los tokens (incluidos ocultos
 
 Ver §5.9. Los errores de aplicación nunca se envían a un topic público; siempre a `/user/queue/errors`.
 
+### 7.18. `FOG_UPDATED` (niebla de guerra)
+
+La niebla de una escena es un conjunto de casillas reveladas: cuadrados del tamaño de `gridSize`, identificados como `[columna, fila]` desde la esquina superior izquierda. Con `enabled: false` no se dibuja.
+
+Se cambia por REST, solo el máster:
+
+```http
+PATCH /api/v1/scenes/{id}/fog
+{ "enabled": true, "reveal": [[3, 4], [4, 4]], "hide": [[9, 9]], "hideAll": false }
+```
+
+- Todos los campos son opcionales. Orden: `enabled`, después `hideAll` (vacía las reveladas), después `hide` y por último `reveal`. Si una casilla viene en `hide` y en `reveal`, queda revelada.
+- Como mucho 4000 casillas entre `reveal` y `hide` (unos 40 KB, bajo el límite de 64 KB por mensaje). El cliente parte los trazos largos.
+- Una casilla fuera del mapa o mal formada es `400 VALIDATION_ERROR`. Un jugador recibe `403`; un no miembro, `404`.
+- Cambiar `gridSize` de la escena vuelve a cubrirlo todo (las casillas guardadas dejan de corresponder) y emite un `FOG_UPDATED` con `reset`.
+- Respuesta: `{ "sceneId", "enabled", "cells" }` con el estado completo.
+
+Evento por `scene` (con `seq`, después del commit), con la **diferencia**, no el estado completo:
+
+```json
+{ "type": "FOG_UPDATED", "sceneId": "uuid", "by": "masterUserId", "enabled": true, "reset": true,
+  "reveal": [[3, 4]], "hide": [] }
+```
+
+- `reset` solo aparece con `hideAll`: el cliente vacía sus casillas antes de aplicar `hide` y `reveal`.
+- El cliente ignora el evento si `sceneId` no es su escena activa.
+- El estado completo viaja en el snapshot (`fog`, de la escena activa) y en `SCENE_ACTIVATED`.
+- **Es una máscara visual**, no un secreto: todos los miembros reciben las casillas y el mapa entero (permissions.md §4.5). Los tokens que no deben verse se ocultan con `visible: false`.
+
 ### 7.17. Eventos desconocidos
 
 El cliente DEBE ignorar tipos que no conozca, registrar una métrica y continuar. El servidor DEBE ignorar campos desconocidos en peticiones y no fallar por ello.
@@ -951,7 +982,8 @@ Respuesta `200`:
   },
   "presence": [
     { "userId": "uuid", "displayName": "Ángel", "role": "master", "sessions": 1, "since": "..." }
-  ]
+  ],
+  "fog": { "sceneId": "uuid", "enabled": false, "cells": [] }
 }
 ```
 

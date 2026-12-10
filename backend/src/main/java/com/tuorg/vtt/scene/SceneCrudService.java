@@ -29,10 +29,12 @@ public class SceneCrudService {
     private final TokenService tokens;
     private final GameEvents events;
     private final com.tuorg.vtt.initiative.InitiativeService initiative;
+    private final FogService fog;
 
     public SceneCrudService(JdbcClient jdbc, GameService games, TokenService tokens, GameEvents events,
-                             com.tuorg.vtt.initiative.InitiativeService initiative) {
+                             com.tuorg.vtt.initiative.InitiativeService initiative, FogService fog) {
         this.initiative = initiative;
+        this.fog = fog;
         this.jdbc = jdbc;
         this.games = games;
         this.tokens = tokens;
@@ -67,6 +69,7 @@ public class SceneCrudService {
         UUID gameId = gameOf(sceneId, userId);
         requireMaster(gameId, userId);
         if (req.name() != null) set(sceneId, "name", req.name().trim());
+        boolean gridChanged = req.gridSize() != null && req.gridSize() != scene(sceneId).gridSize();
         if (req.gridSize() != null) set(sceneId, "grid_size", req.gridSize());
         if (req.gridType() != null) set(sceneId, "grid_type", req.gridType());
         if (req.mapKey() != null) {
@@ -75,6 +78,8 @@ public class SceneCrudService {
                     .param("m", blankToNull(req.mapKey())).param("w", size[0]).param("h", size[1]).param("s", sceneId).update();
         }
         scenesChanged(gameId, userId);
+        // Las casillas reveladas dependen del tamaño de la cuadrícula: con otro tamaño se vuelve a cubrir todo.
+        if (gridChanged) fog.update(sceneId, userId, new FogService.FogRequest(null, null, null, true));
         return scene(sceneId);
     }
 
@@ -139,6 +144,7 @@ public class SceneCrudService {
             p.put("scene", scene);
             p.put("tokens", sceneId == null ? List.of() : tokens.listForScene(sceneId, dm));
             p.put("initiative", null);
+            p.put("fog", sceneId == null ? null : fog.view(sceneId));
             events.publishAfterCommit(gameId, dm ? "dm" : "scene", "SCENE_ACTIVATED", sceneId, userId.toString(), null, p);
         }
     }

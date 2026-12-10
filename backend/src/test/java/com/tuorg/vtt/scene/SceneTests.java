@@ -101,6 +101,34 @@ class SceneTests {
     }
 
     @Test
+    void fogIsEditedByTheMasterAndTravelsInTheSnapshot() throws Exception {
+        F f = fixture();
+        String fog = "/api/v1/scenes/" + f.firstScene() + "/fog";
+        JsonNode snap = ok(call(get("/api/v1/games/" + f.gameId() + "/state"), f.player(), null));
+        assertThat(snap.get("fog").get("enabled").asBoolean()).isFalse();
+
+        ok(call(patch(fog), f.master(), "{\"enabled\":true,\"reveal\":[[0,0],[1,0],[2,3],[2,3]]}"));
+        ok(call(patch(fog), f.master(), "{\"hide\":[[1,0]],\"reveal\":[[5,5]]}"));
+        snap = ok(call(get("/api/v1/games/" + f.gameId() + "/state"), f.player(), null));
+        assertThat(snap.get("fog").get("enabled").asBoolean()).isTrue();
+        assertThat(snap.get("fog").get("cells").toString()).isEqualTo("[[0,0],[2,3],[5,5]]");
+
+        // Permisos y validación: mapa por defecto de 2000 px con casillas de 70 → columnas 0..28.
+        assertThat(st(call(patch(fog), f.player(), "{\"reveal\":[[0,1]]}"))).isEqualTo(403);
+        assertThat(st(call(patch(fog), f.master(), "{\"reveal\":[[29,0]]}"))).isEqualTo(400);
+        assertThat(st(call(patch(fog), f.master(), "{\"reveal\":[[-1,0]]}"))).isEqualTo(400);
+        assertThat(st(call(patch(fog), f.master(), "{\"reveal\":[[1]]}"))).isEqualTo(400);
+
+        // Cambiar la cuadrícula vuelve a cubrirlo todo; "cubrir todo" también.
+        ok(call(patch("/api/v1/scenes/" + f.firstScene()), f.master(), "{\"gridSize\":50}"));
+        assertThat(ok(call(patch(fog), f.master(), "{}")).get("cells")).isEmpty();
+        ok(call(patch(fog), f.master(), "{\"reveal\":[[3,3]]}"));
+        JsonNode cleared = ok(call(patch(fog), f.master(), "{\"hideAll\":true}"));
+        assertThat(cleared.get("cells")).isEmpty();
+        assertThat(cleared.get("enabled").asBoolean()).isTrue();
+    }
+
+    @Test
     void createSceneWithUploadedMapTakesItsSize() throws Exception {
         F f = fixture();
         String key = uploadMap(f, 1200, 800);

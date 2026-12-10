@@ -2,7 +2,8 @@ import { create } from 'zustand';
 import type { ServerEvent } from './liveStore';
 
 /** Herramienta activa sobre el mapa: seleccionar/mover, medir con la regla o señalar con un ping. */
-export type Tool = 'select' | 'ruler' | 'ping';
+export type Tool = 'select' | 'ruler' | 'ping' | 'fog';
+export type FogMode = 'reveal' | 'hide';
 
 export interface Segment { fromX: number; fromY: number; toX: number; toY: number }
 export interface Ping { id: string; by: string; x: number; y: number }
@@ -20,6 +21,11 @@ interface PointerState {
   /** Reglas de los demás, por userId. */
   rulers: Record<string, Segment & { at: number }>;
   pings: Ping[];
+  /** Pincel de niebla del máster: revelar u ocultar, y lado del pincel en casillas (1, 3 o 5). */
+  fogMode: FogMode;
+  fogBrush: number;
+  setFogMode: (m: FogMode) => void;
+  setFogBrush: (n: number) => void;
   setTool: (t: Tool) => void;
   setShareRuler: (v: boolean) => void;
   setMine: (s: Segment | null) => void;
@@ -36,6 +42,10 @@ export const usePointers = create<PointerState>((set, get) => ({
   mine: null,
   rulers: {},
   pings: [],
+  fogMode: 'reveal',
+  fogBrush: 1,
+  setFogMode: (fogMode) => set({ fogMode }),
+  setFogBrush: (fogBrush) => set({ fogBrush }),
   setTool: (tool) => set({ tool, mine: null }),
   setShareRuler: (shareRuler) => set({ shareRuler }),
   setMine: (mine) => set({ mine }),

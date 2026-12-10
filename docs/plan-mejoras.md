@@ -44,9 +44,9 @@ Reglas: el oro solo marca lo importante; el morado es de lo que solo ve el mást
 
 ## Lote 5: niebla de guerra manual
 
-- [ ] El máster revela u oculta casillas con un pincel.
-- [ ] Casillas reveladas guardadas por escena, con endpoint y evento nuevos; incluirlas en el snapshot.
-- [ ] Los cambios se envían como diferencias (límite de 64 KB por mensaje).
+- [x] El máster revela u oculta casillas con un pincel (herramienta Niebla, tecla F; Mayús invierte; pincel 1×1, 3×3 o 5×5).
+- [x] Casillas reveladas guardadas por escena (migración V6), con `PATCH /scenes/{id}/fog` y `FOG_UPDATED`; van en el snapshot y en `SCENE_ACTIVATED`.
+- [x] Los cambios se envían como diferencias (máximo 4000 casillas por petición, unos 40 KB).
 
 ## Después
 
@@ -61,5 +61,5 @@ Chat (la tabla ya existe), espacios de conjuro, descanso corto y largo, tiradas 
 ## Decisiones pendientes
 
 1. ~~**PG de enemigos repetidos.**~~ Decidido (2026-12-09): duplicar un token copia también su ficha. Al borrar el último token que usa una ficha copiada, la ficha se borra también (migración V5, `actors.token_copy`); las fichas hechas a mano se conservan.
-2. **Secreto de la niebla.** Propuesta: máscara visual, y los enemigos se ocultan con "Visible para los jugadores". Un jugador podría ver lo tapado con las herramientas del navegador; habría que anotar la excepción en `permissions.md`, que pide filtrar en el servidor.
+2. ~~**Secreto de la niebla.**~~ Decidido (2026-12-09): máscara visual (opción A), anotada como excepción en `permissions.md` §4.5. Propuesta original: máscara visual, y los enemigos se ocultan con "Visible para los jugadores". Un jugador podría ver lo tapado con las herramientas del navegador; habría que anotar la excepción en `permissions.md`, que pide filtrar en el servidor.
 3. **Sesión de prueba.** PLAN-V2 §12 pide jugar una sesión real antes de las herramientas de máster (lotes 4 y 5).

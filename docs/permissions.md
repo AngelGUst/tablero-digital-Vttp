@@ -110,6 +110,7 @@ Columnas:
 | Borrar escena | ✅ | ❌ | ❌ | ❌ |
 | Reordenar escenas | ✅ | ❌ | ❌ | ❌ |
 | Activar escena | ✅ | ❌ | ❌ | ❌ |
+| Cambiar la niebla (`PATCH /scenes/{id}/fog`) | ✅ | ❌ | ❌ | ❌ |
 | Subir mapa | ✅ | ❌ | ❌ | ❌ |
 
 - Todas las escenas son visibles para todos los miembros en el MVP. No hay escenas ocultas.
@@ -317,6 +318,13 @@ No hay settings secretos en el MVP. Si en el futuro hay DCs o notas del máster,
 | `result` completo | Según visibilidad | ✅ | Según visibilidad |
 
 La base de datos conserva todas las tiradas; la API filtra por visibilidad y usuario.
+
+### 4.5. Niebla de guerra (excepción a la regla de oro)
+
+La niebla es una **máscara visual**: todos los miembros reciben el mapa completo y la lista de casillas reveladas, y el cliente tapa el resto. Un jugador con las herramientas del navegador podría ver lo que hay debajo. Es una excepción consciente a §5.1 (decisión del 2026-12-09, `docs/plan-mejoras.md`):
+
+- Lo que de verdad debe ser secreto —enemigos, trampas como tokens— se oculta con `visible: false`, que sí se filtra en el servidor.
+- El mapa no se recorta en el servidor. Si algún día hace falta, se cambiaría a imágenes por zona y sería otro contrato.
 
 ---
 
@@ -630,6 +638,8 @@ Se usan los códigos de `docs/contracts.md` §11. Diferencias clave:
 | P-42 | Jugador | Envía `pointer.ping` en la escena activa | Todos reciben `POINTER_PING` sin `seq`; `lastSeq` no cambia |
 | P-43 | Espectador | Envía `pointer.ping` | `ERROR FORBIDDEN`, sin difusión |
 | P-44 | Jugador | Envía `pointer.ping` de otra escena | `ERROR SCENE_NOT_ACTIVE` |
+| P-45 | Jugador | `PATCH /scenes/{id}/fog` | `403` |
+| P-46 | Máster | Revela casillas | `FOG_UPDATED` a todos; el snapshot trae las casillas |
 
 Estos casos DEBEN existir como tests de integración (REST + STOMP) antes de cerrar la Fase 3.
 

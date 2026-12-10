@@ -36,7 +36,8 @@ export function LiveGame({ gameId, selfId }: { gameId: string; selfId: string })
   return (
     <>
       <LiveBoard client={client} />
-      <LiveHud gameId={gameId} client={client} compact={compact} />
+      <LiveHud gameId={gameId} client={client} compact={compact}
+        below={compact ? undefined : <InitiativePanel gameId={gameId} className="w-64" />} />
       {compact ? (
         <BottomTabs gameId={gameId} client={client} onOpenSheet={openActor} />
       ) : (
@@ -47,7 +48,6 @@ export function LiveGame({ gameId, selfId }: { gameId: string; selfId: string })
           </div>
           <TokenPanel gameId={gameId} className="absolute bottom-3 right-3 max-h-[calc(45%-1rem)] w-64 overflow-y-auto" />
           <DicePanel client={client} className="absolute bottom-20 left-3 w-72" />
-          <InitiativePanel gameId={gameId} className="absolute left-3 top-32 w-64" />
           <QuickSheet client={client} onOpenSheet={openActor} />
         </>
       )}
