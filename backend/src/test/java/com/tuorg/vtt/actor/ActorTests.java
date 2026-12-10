@@ -224,6 +224,30 @@ class ActorTests {
     }
 
     @Test
+    void deletingADuplicatedTokenDeletesItsCopiedSheetButNotHandMadeOnes() throws Exception {
+        F f = fixture();
+        String gob = ok(call(post("/api/v1/games/" + f.gid() + "/actors"), f.master(), GOBLIN)).get("id").asString();
+        String tid = ok(call(post("/api/v1/games/" + f.gid() + "/tokens"), f.master(), "{\"name\":\"Goblin\"}")).get("id").asString();
+        ok(call(patch("/api/v1/tokens/" + tid), f.master(), "{\"actorId\":\"%s\"}".formatted(gob)));
+        JsonNode d1 = ok(call(post("/api/v1/tokens/" + tid + "/duplicate"), f.master(), null));
+        String copy = d1.get("actorId").asString();
+
+        // Mientras otro token use la copia, la ficha se queda.
+        String other = ok(call(post("/api/v1/games/" + f.gid() + "/tokens"), f.master(), "{\"name\":\"Otro\"}")).get("id").asString();
+        ok(call(patch("/api/v1/tokens/" + other), f.master(), "{\"actorId\":\"%s\"}".formatted(copy)));
+        assertThat(st(call(delete("/api/v1/tokens/" + d1.get("id").asString()), f.master(), null))).isEqualTo(204);
+        assertThat(st(call(get("/api/v1/actors/" + copy), f.master(), null))).isEqualTo(200);
+
+        // Al borrar el último token que la usa, la copia se borra.
+        assertThat(st(call(delete("/api/v1/tokens/" + other), f.master(), null))).isEqualTo(204);
+        assertThat(st(call(get("/api/v1/actors/" + copy), f.master(), null))).isEqualTo(404);
+
+        // La ficha hecha a mano sobrevive a su último token.
+        assertThat(st(call(delete("/api/v1/tokens/" + tid), f.master(), null))).isEqualTo(204);
+        assertThat(st(call(get("/api/v1/actors/" + gob), f.master(), null))).isEqualTo(200);
+    }
+
+    @Test
     void tokenSizeAndConditions() throws Exception {
         F f = fixture();
         JsonNode tok = ok(call(post("/api/v1/games/" + f.gid() + "/tokens"), f.master(), "{\"name\":\"Ogro\"}"));

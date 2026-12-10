@@ -167,13 +167,26 @@ public class ActorService {
             hp.put("temp", 0);
         }
         UUID id = jdbc.sql("""
-                INSERT INTO vtt.actors (game_id, owner_id, type, name, image_key, data, data_schema_version)
-                VALUES (:g, :o, :t, :n, :i, CAST(:d AS jsonb), :sv) RETURNING id
+                INSERT INTO vtt.actors (game_id, owner_id, type, name, image_key, data, data_schema_version, token_copy)
+                VALUES (:g, :o, :t, :n, :i, CAST(:d AS jsonb), :sv, true) RETURNING id
                 """).param("g", r.gameId()).param("o", r.ownerId()).param("t", r.type()).param("n", name)
                 .param("i", r.imageKey()).param("d", data.toString()).param("sv", r.schemaVersion())
                 .query(UUID.class).single();
         publishUpdated(find(id), userId);
         return id;
+    }
+
+    /**
+     * Borra la ficha si se creó al duplicar un token y ya no la usa ningún token. Las fichas hechas a mano
+     * se conservan aunque se borre su último token (el máster puede reutilizarlas).
+     */
+    @Transactional
+    public void deleteCopyIfUnused(UUID actorId, UUID userId) {
+        Boolean orphanCopy = jdbc.sql("""
+                SELECT a.token_copy AND NOT EXISTS (SELECT 1 FROM vtt.tokens t WHERE t.actor_id = a.id)
+                FROM vtt.actors a WHERE a.id = :a
+                """).param("a", actorId).query(Boolean.class).optional().orElse(false);
+        if (Boolean.TRUE.equals(orphanCopy)) delete(actorId, userId);
     }
 
     // ---------- eventos ----------

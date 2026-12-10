@@ -20,7 +20,7 @@ Programado y probado con el servidor real y dos navegadores (máster y jugador).
 
 - [x] Paleta de [ideas-tablero-virtual.md](ideas-tablero-virtual.md) como variables de Tailwind en `frontend/src/index.css`.
 - [x] Sustituir los colores `slate` y `sky` sueltos por esas variables.
-- [ ] Tipografías Cinzel (títulos), Inter (interfaz) y JetBrains Mono (dados), **incluidas en el proyecto**: la CSP prevista (PLAN-V2 §8.3) bloquea Google Fonts. Pendiente: el registro de npm no respondía; las variables ya están preparadas.
+- [x] Tipografías Cinzel (títulos), Inter (interfaz) y JetBrains Mono (dados), **incluidas en el proyecto** con `@fontsource-variable`: la CSP prevista (PLAN-V2 §8.3) bloquea Google Fonts.
 - [x] Destacar el 20 y el 1 naturales en el registro de dados.
 
 Reglas: el oro solo marca lo importante; el morado es de lo que solo ve el máster.
@@ -60,6 +60,6 @@ Chat (la tabla ya existe), espacios de conjuro, descanso corto y largo, tiradas 
 
 ## Decisiones pendientes
 
-1. ~~**PG de enemigos repetidos.**~~ Decidido (2026-12-09): duplicar un token copia también su ficha.
+1. ~~**PG de enemigos repetidos.**~~ Decidido (2026-12-09): duplicar un token copia también su ficha. Al borrar el último token que usa una ficha copiada, la ficha se borra también (migración V5, `actors.token_copy`); las fichas hechas a mano se conservan.
 2. **Secreto de la niebla.** Propuesta: máscara visual, y los enemigos se ocultan con "Visible para los jugadores". Un jugador podría ver lo tapado con las herramientas del navegador; habría que anotar la excepción en `permissions.md`, que pide filtrar en el servidor.
 3. **Sesión de prueba.** PLAN-V2 §12 pide jugar una sesión real antes de las herramientas de máster (lotes 4 y 5).

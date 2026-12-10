@@ -53,7 +53,7 @@ public class TokenController {
 
     @DeleteMapping("/tokens/{id}")
     public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-        tokens.delete(id, UUID.fromString(jwt.getSubject()));
+        duplicates.delete(id, UUID.fromString(jwt.getSubject())); // con la ficha copiada, si se queda sin tokens
         return ResponseEntity.noContent().build();
     }
 }

@@ -122,7 +122,7 @@ Columnas:
 | Ver tokens visibles | ✅ | ✅ | ✅ | ✅ |
 | Ver tokens ocultos | ✅ | ❌ | ❌ | ❌ |
 | Crear token | ✅ | ❌ | ❌ | ❌ |
-| Borrar token | ✅ | ❌ | ❌ | ❌ |
+| Borrar token (si su ficha es una copia hecha al duplicar y ya no la usa ningún token, se borra también, con `ACTOR_DELETED`) | ✅ | ❌ | ❌ | ❌ |
 | Duplicar token (y su ficha de PNJ/monstruo) | ✅ | ❌ | ❌ | ❌ |
 | Mover token propio | ✅ | ✅ (si no está bloqueado) | ❌ | ❌ |
 | Mover token ajeno | ✅ | ❌ | ❌ | ❌ |

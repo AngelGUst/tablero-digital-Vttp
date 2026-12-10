@@ -1,4 +1,8 @@
 @import 'tailwindcss';
+/* Tipografías incluidas en el proyecto: la CSP (PLAN-V2 §8.3) bloquea Google Fonts. */
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/cinzel';
+@import '@fontsource-variable/jetbrains-mono';
 
 /* Tema "taberna a la luz de las velas" (docs/ideas-tablero-virtual.md). */
 @theme {
@@ -18,8 +22,6 @@
   --color-info-soft: #6cb4d1;
   --color-warn: #e0873a;
 
-  /* Pendiente: instalar y importar los paquetes @fontsource-variable (inter, cinzel, jetbrains-mono).
-     No usar Google Fonts: la CSP (PLAN-V2 §8.3) lo bloquea. Mientras tanto actúa la fuente de reserva. */
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   --font-title: 'Cinzel Variable', ui-serif, Georgia, serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
